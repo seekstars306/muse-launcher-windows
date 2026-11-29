@@ -2,16 +2,16 @@
 
 安卓版 [muse-launcher](https://github.com/seekstars306/muse-launcher) 的 Windows 版，基于 WPF + Microsoft Edge WebView2，直接加载 muse.ai 网页版。每个账号使用独立的用户数据目录，Cookie 和网页存储不共用。
 
-> **v1.1.0**：[下载正式版](https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.1.0)。已通过 431 项核心、加密凭据与本机模拟代理回归测试。新增日夜模式网页联动、左侧收缩栏高亮优化、外链返回导航栏、复用账号代理的在线检查更新、自定义默认下载目录、每账号独立桌面快捷方式、后台闲置自动挂起省内存，以及加密凭证迁移与账号拖拽排序。
+> **v1.2.0**：[下载正式版](https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.2.0)。已通过 435 项核心、加密凭据、任务状态与本机模拟代理回归测试。新增统一全局设置弹窗（收口侧栏底部布局）、4 档自动审批助手（默认关闭，兼容动作动词权限卡与历史记录隔离）、可选跨账号主任务面板（默认关闭，支持发起/待审核/已完成聚合及点击直达移除），以及网页探针闲置零轮询/增量 IPC 等资源深度减负。
 
 ## 下载与运行
 
-- [运行包：MuseLauncher-win-x64-v1.1.0.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.1.0/MuseLauncher-win-x64-v1.1.0.zip)
+- [运行包：MuseLauncher-win-x64-v1.2.0.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.2.0/MuseLauncher-win-x64-v1.2.0.zip)
 - 升级前退出旧版，并备份 `%APPDATA%\MuseLauncher` 和 `%LOCALAPPDATA%\MuseLauncher`。
 - 解压 Windows x64 自包含包，运行 `MuseLauncher.exe`；不需要单独安装 .NET，仍需要 Microsoft [WebView2 Evergreen Runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703)。
 - 添加账号后在 muse.ai 页面登录。服务端可能使会话失效，本程序不保证账号永不掉登录。
 - 左侧头像条和展开账号列表可切换账号（当前账号带左侧高亮指示条）；展开列表与网页左右并列，不覆盖 WebView2 原生窗口。展开后按住头像或账号名称上下拖动，可调整顺序；顺序自动保存，窄头像栏和导出文件同步采用该顺序。
-- 侧栏与抽屉支持一键切换日间 / 夜间模式，实时同步到 muse.ai 网页无需刷新；抽屉底部支持自定义全局默认下载目录（右键恢复默认）及检查 GitHub Releases 更新（自动复用账号代理）。
+- 侧栏与抽屉支持一键切换日间 / 夜间模式，实时同步到 muse.ai 网页无需刷新；抽屉底部提供统一「全局设置」入口，集中管理外观主题、4 档自动审批助手、主任务面板开关、默认下载目录及 GitHub Releases 检查更新（自动复用账号代理）。
 - 设置可修改名称、头像、标签、代理及创建独立桌面快捷方式；头像支持 PNG/JPG/BMP/GIF 图片，保存采用草稿，失败时不污染正在使用的配置。
 - 普通新窗口外链自动由系统默认浏览器打开，登录认证页留在应用内；跳离 muse.ai 时顶部自动显示「← 返回 Muse / 后退 / 在浏览器打开」导航栏。
 - 搜索按名称和标签过滤。`F11` 切换全屏；`Esc` 收起列表或退出全屏；展开列表可完全隐藏，鼠标移入窗口左边缘或按 `Ctrl+Shift+B` 恢复。

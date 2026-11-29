@@ -182,10 +182,133 @@ public sealed class V11FeatureTests
             Assert.False(store2.IsDarkTheme());
             Assert.Equal(@"D:\MuseDownloads", store2.GetDownloadDirectory());
             Assert.Equal(1730000000000L, store2.GetLastUpdateCheckAt());
+            Assert.False(store2.IsAutoApproveEnabled());
+            Assert.False(store2.IsTaskBoardEnabled());
+
+            store2.SetAutoApproveLevel(AutoApproveHelper.LevelMultiAccount);
+            store2.SetTaskBoardEnabled(true);
+            var store3 = new AccountsStore(new FileKeyValueStore(path));
+            Assert.True(store3.IsAutoApproveEnabled());
+            Assert.Equal(AutoApproveHelper.LevelMultiAccount, store3.GetAutoApproveLevel());
+            Assert.True(store3.IsTaskBoardEnabled());
         }
         finally
         {
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
+    }
+
+    [Fact]
+    public void AutoApproveHelper_GeneratesSafeIdempotentScriptWithoutWorkerOrReflow()
+    {
+        var stop = AutoApproveHelper.BuildSyncScript(AutoApproveHelper.LevelOff);
+        var fg = AutoApproveHelper.BuildSyncScript(AutoApproveHelper.LevelForeground);
+        var multi = AutoApproveHelper.BuildSyncScript(AutoApproveHelper.LevelMultiAccount);
+        var bg = AutoApproveHelper.BuildSyncScript(AutoApproveHelper.LevelFullBackground);
+
+        Assert.Contains("window.__museAutoApprove.stop()", stop);
+        Assert.DoesNotContain("window.__museAutoApprove.start(", stop);
+
+        Assert.Contains("window.__museAutoApprove.start(false);", fg);
+        Assert.Contains("window.__museAutoApprove.start(true);", multi);
+        Assert.Contains("window.__museAutoApprove.start(true);", bg);
+        Assert.Contains("document.visibilityState === 'hidden'", fg);
+        Assert.Contains("stateOf(surface)", fg);
+        Assert.Contains("fallbackFirstSeen.get(surface)", fg);
+        Assert.Contains("scanStyleCache", fg);
+        Assert.Contains("onMutations", fg);
+        Assert.Contains("RE_APPROVAL_ARIA", fg);
+        Assert.Contains("RE_RECORD_ARIA", fg);
+        Assert.DoesNotContain("new Worker", fg);
+        Assert.DoesNotContain("innerText", fg);
+
+        Assert.Equal(AutoApproveHelper.LevelOff, AutoApproveHelper.ClampLevel(-5));
+        Assert.Equal(AutoApproveHelper.LevelFullBackground, AutoApproveHelper.ClampLevel(99));
+    }
+
+    [Fact]
+    public void TaskBoardStore_LifecycleMigrationOrderingAndCleanupWork()
+    {
+        var board = new TaskBoardStore();
+        Assert.False(board.HasRunningTask(1));
+
+        // 1. 账号 1 从首页 "/" 发起任务，随后跳转到 "/chat/c100"
+        Assert.True(board.ReportEvent(1, "started", "https://muse.ai/", "帮我分析一下财报", "", 1_000));
+        Assert.True(board.HasRunningTask(1));
+        Assert.True(board.ReportEvent(1, "progress", "https://muse.ai/chat/c100?ref=1#top", "", "正在检索…", 2_500));
+
+        var snap = board.Snapshot();
+        Assert.Single(snap.Tasks);
+        Assert.Equal("1:https://muse.ai/chat/c100", snap.Tasks[0].Key);
+        Assert.Equal("帮我分析一下财报", snap.Tasks[0].Title);
+        Assert.Equal(TaskBriefState.Running, snap.Tasks[0].State);
+
+        // 2. 账号 2 发起任务后触发审批（NeedsReview 应排在最前）
+        Assert.True(board.ReportEvent(2, "started", "https://muse.ai/chat/c200", "跑一下构建脚本", "", 3_000));
+        Assert.True(board.ReportEvent(2, "review", "https://muse.ai/chat/c200", "", "等待审核确认", 3_500));
+
+        // 3. 账号 1 完成（Completed 排在最后）
+        Assert.True(board.ReportEvent(1, "completed", "https://muse.ai/chat/c100", "", "已完成财务摘要", 4_000));
+        Assert.False(board.HasRunningTask(1));
+        Assert.True(board.HasRunningTask(2));
+
+        snap = board.Snapshot();
+        Assert.Equal(2, snap.TotalCount);
+        Assert.Equal(0, snap.RunningCount);
+        Assert.Equal(1, snap.NeedsReviewCount);
+        Assert.Equal(1, snap.CompletedCount);
+        Assert.Equal(2, snap.Tasks[0].AccountId);
+        Assert.Equal(TaskBriefState.NeedsReview, snap.Tasks[0].State);
+        Assert.Equal(1, snap.Tasks[1].AccountId);
+        Assert.Equal(TaskBriefState.Completed, snap.Tasks[1].State);
+
+        // 4. MarkEvicted 使 HasRunningTask 返回 false（避免一直标为未休眠）
+        board.MarkEvicted(2);
+        Assert.False(board.HasRunningTask(2));
+        Assert.True(board.Snapshot().Tasks[0].Evicted);
+
+        // 5. 单独移除与全部清除
+        Assert.True(board.Remove(snap.Tasks[1].Key));
+        Assert.Equal(1, board.Snapshot().TotalCount);
+        Assert.Equal(1, board.ClearAll());
+        Assert.Equal(0, board.Snapshot().TotalCount);
+    }
+
+    [Fact]
+    public void TaskBoardStore_ParseEventJson_ValidatesEnvelopeSafely()
+    {
+        var ok = TaskBoardStore.ParseEventJson("{\"__museTask\":true,\"type\":\"started\",\"url\":\"https://muse.ai/chat/1\",\"title\":\"hello\",\"summary\":\"run\"}");
+        Assert.NotNull(ok);
+        Assert.Equal("started", ok!.Type);
+        Assert.Equal("https://muse.ai/chat/1", ok.Url);
+
+        // 双重 JSON 字符串化（WebMessageAsJson 场景）也能解析
+        var nested = TaskBoardStore.ParseEventJson("\"{\\\"__museTask\\\":true,\\\"type\\\":\\\"completed\\\",\\\"url\\\":\\\"https://muse.ai/chat/1\\\"}\"");
+        Assert.NotNull(nested);
+        Assert.Equal("completed", nested!.Type);
+
+        // 非任务消息或非法 JSON 返回 null
+        Assert.Null(TaskBoardStore.ParseEventJson("{\"hello\":\"world\"}"));
+        Assert.Null(TaskBoardStore.ParseEventJson("{\"__museTask\":true,\"type\":\"unknown\"}"));
+        Assert.Null(TaskBoardStore.ParseEventJson("not-json"));
+    }
+
+    [Fact]
+    public void TaskProbeHelper_GeneratesSafeIdempotentScript()
+    {
+        var start = TaskProbeHelper.BuildSyncScript(true);
+        var stop = TaskProbeHelper.BuildSyncScript(false);
+
+        Assert.Contains("window.__museTaskProbe", start);
+        Assert.Contains("window.__museTaskProbe.start();", start);
+        Assert.Contains("getReader", start);
+        Assert.Contains("STREAM_STALE_MS", start);
+        Assert.Contains("更多允许选项", start);
+        Assert.DoesNotContain("resp.clone", start);
+        Assert.DoesNotContain("measureDomTextLen", start);
+        Assert.DoesNotContain("new Worker", start);
+        Assert.DoesNotContain("innerText", start);
+        Assert.Contains("window.__museTaskProbe.stop()", stop);
+        Assert.DoesNotContain("window.__museTaskProbe.start()", stop);
     }
 }

@@ -61,7 +61,7 @@ public static class AvatarStore
             encoder.Save(fs);
         }
         File.Move(tempPath, targetPath, overwrite: true);
-        Cache[fileName] = resized;
+        Cache[targetPath] = resized;
         return fileName;
     }
 

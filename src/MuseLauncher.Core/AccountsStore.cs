@@ -250,4 +250,30 @@ public sealed class AccountsStore
 
     public long GetLastUpdateCheckAt() { lock (gate) return prefs.GetLong("lastUpdateCheckAt", 0); }
     public void SetLastUpdateCheckAt(long unixMs) { lock (gate) prefs.PutLong("lastUpdateCheckAt", unixMs); }
+
+    public bool IsAutoApproveEnabled() => GetAutoApproveLevel() > AutoApproveHelper.LevelOff;
+    public void SetAutoApproveEnabled(bool value) => SetAutoApproveLevel(value ? AutoApproveHelper.LevelForeground : AutoApproveHelper.LevelOff);
+
+    public int GetAutoApproveLevel()
+    {
+        lock (gate)
+        {
+            var stored = prefs.GetLong("autoApproveLevel", -1);
+            if (stored >= 0) return AutoApproveHelper.ClampLevel((int)stored);
+            return prefs.GetBoolean("autoApprove", false) ? AutoApproveHelper.LevelForeground : AutoApproveHelper.LevelOff;
+        }
+    }
+
+    public void SetAutoApproveLevel(int level)
+    {
+        lock (gate)
+        {
+            var clamped = AutoApproveHelper.ClampLevel(level);
+            prefs.PutLong("autoApproveLevel", clamped);
+            prefs.PutBoolean("autoApprove", clamped > AutoApproveHelper.LevelOff);
+        }
+    }
+
+    public bool IsTaskBoardEnabled() { lock (gate) return prefs.GetBoolean("taskBoardEnabled", false); }
+    public void SetTaskBoardEnabled(bool value) { lock (gate) prefs.PutBoolean("taskBoardEnabled", value); }
 }

@@ -122,6 +122,19 @@
                                  Visibility="Collapsed" IsHitTestVisible="False"/>
                     </Grid>
 
+                    <Grid x:Name="RailTaskGrid" DockPanel.Dock="Top" Margin="8,4,8,0" Visibility="Collapsed">
+                        <Button x:Name="BtnRailTasks" Style="{StaticResource IconButton}"
+                                ToolTip="打开主任务面板" Click="OnRailTasksClick">
+                            <TextBlock x:Name="IconRailTasks" Text="&#xE762;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#AEB4BD"/>
+                        </Button>
+                        <Border x:Name="RailTaskBadge" Background="#3D7FFF" CornerRadius="8" MinWidth="16" Height="16"
+                                Padding="4,0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0"
+                                Visibility="Collapsed" IsHitTestVisible="False">
+                            <TextBlock x:Name="RailTaskCount" Text="0" FontSize="10" FontWeight="Bold" Foreground="White"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,8">
                         <Button x:Name="BtnRailTheme" Style="{StaticResource IconButton}"
                                 ToolTip="切换日间 / 夜间模式" Click="OnToggleThemeClick">
@@ -164,88 +177,117 @@
                         </Button>
                     </DockPanel>
 
-                    <!-- 搜索框 -->
-                    <Border x:Name="SearchBorder" DockPanel.Dock="Top" Background="#0F1114" CornerRadius="10"
-                            BorderBrush="#23262D" BorderThickness="1" Margin="12,8,12,0">
-                        <DockPanel>
-                            <TextBlock x:Name="IconSearch" DockPanel.Dock="Left" Text="&#xE721;" FontFamily="Segoe MDL2 Assets"
-                                       FontSize="13" Foreground="#6F7680" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            <TextBox x:Name="SearchInput" TextChanged="OnSearchTextChanged"
-                                     VerticalContentAlignment="Center" FontSize="13.5"
-                                     Foreground="#E9EBEE" CaretBrush="#E9EBEE" Background="Transparent" BorderThickness="0"
-                                     Padding="0" Margin="10,0,12,0" Height="36"
-                                     VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- 搜索空态 -->
-                    <TextBlock x:Name="DrawerEmpty" DockPanel.Dock="Bottom" Text="没有匹配的账号"
-                               Foreground="#8A9099" FontSize="12.5" TextAlignment="Center" Padding="0,14"
-                               Visibility="Collapsed"/>
-
-                    <!-- 脚注与版本 -->
-                    <StackPanel DockPanel.Dock="Bottom" Margin="14,6,14,12">
-                        <DockPanel>
-                            <TextBlock x:Name="IconLock" DockPanel.Dock="Left" Text="&#xE72E;" FontFamily="Segoe MDL2 Assets"
-                                       FontSize="11.5" Foreground="#6F7680" VerticalAlignment="Top" Margin="0,2,0,0"/>
-                            <TextBlock x:Name="DrawerFootnoteText"
-                                       Text="每个账号使用完全隔离的存储环境，账号之间互不串数据。"
-                                       Foreground="#8A9099" FontSize="11" LineHeight="16" Margin="7,0,0,0"
-                                       TextWrapping="Wrap"/>
-                        </DockPanel>
-                        <TextBlock x:Name="VersionBadgeText" Foreground="#6F7680" FontSize="10.5" Margin="19,4,0,0"/>
-                    </StackPanel>
-
-                    <!-- 工具条：下载目录 + 检查更新 -->
-                    <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="12,0,12,6">
-                        <Button x:Name="BtnDownloadDir" Template="{StaticResource PillTemplate}"
-                                Background="#151A22" Foreground="#AEB4BD" Padding="8,7" Margin="0,0,4,0"
-                                Cursor="Hand" Click="OnDownloadDirClick" MouseRightButtonUp="OnDownloadDirRightClick"
-                                ToolTip="点击设置全局下载目录（右键恢复默认）">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <TextBlock Text="下载目录" FontSize="11.5" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="BtnCheckUpdate" Template="{StaticResource PillTemplate}"
-                                Background="#151A22" Foreground="#AEB4BD" Padding="8,7" Margin="4,0,0,0"
-                                Cursor="Hand" Click="OnCheckUpdateClick" ToolTip="检查 GitHub Releases 最新版本">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <TextBlock Text="检查更新" FontSize="11.5" VerticalAlignment="Center"/>
-                                <Ellipse x:Name="DrawerUpdateDot" Width="7" Height="7" Fill="#FF4D4F"
-                                         Margin="5,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
-                            </StackPanel>
-                        </Button>
+                    <!-- 账号 / 主任务面板 Tab 切换条（开启主任务面板时显示） -->
+                    <UniformGrid x:Name="DrawerTabBar" DockPanel.Dock="Top" Columns="2" Margin="12,8,12,0" Visibility="Collapsed">
+                        <Button x:Name="BtnTabAccounts" Content="账号" Template="{StaticResource PillTemplate}"
+                                Background="#3D7FFF" Foreground="White" FontSize="12" FontWeight="Bold"
+                                Padding="8,6" Margin="0,0,3,0" Cursor="Hand" Click="OnTabAccountsClick"/>
+                        <Button x:Name="BtnTabTasks" Content="任务" Template="{StaticResource PillTemplate}"
+                                Background="#1E2127" Foreground="#AEB4BD" FontSize="12" FontWeight="Bold"
+                                Padding="8,6" Margin="3,0,0,0" Cursor="Hand" Click="OnTabTasksClick"/>
                     </UniformGrid>
 
-                    <!-- 加密凭证导入/导出 -->
-                    <Button x:Name="BtnCredentials" DockPanel.Dock="Bottom" Content="凭证导入 / 导出"
-                            Template="{StaticResource PillTemplate}" Background="#22252C" Foreground="#E9EBEE"
-                            Margin="12,0,12,8" Padding="12,8" Cursor="Hand"
-                            Click="OnCredentialsClick"/>
-
-                    <!-- 添加账号卡片 -->
-                    <Border x:Name="BtnAddAccount" DockPanel.Dock="Bottom" Background="#151A22"
-                            CornerRadius="12" Margin="12,0,12,8" Padding="11" Cursor="Hand"
-                            MouseLeftButtonUp="OnAddAccountClick">
-                        <DockPanel>
-                            <Border x:Name="AddCardIconBg" DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="17"
-                                    Background="#0F1114">
-                                <TextBlock x:Name="AddCardPlus" Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                                           Foreground="#3D7FFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <!-- 底部固定功能区：仅保留「添加账号」与「全局设置」入口，给账号列表留出最大空间 -->
+                    <Border x:Name="DrawerBottomDock" DockPanel.Dock="Bottom"
+                            BorderBrush="#23262D" BorderThickness="0,1,0,0" Padding="12,10,12,10">
+                        <StackPanel>
+                            <!-- 紧凑单行添加账号按钮 -->
+                            <Border x:Name="BtnAddAccount" Background="#151A22"
+                                    CornerRadius="10" Margin="0,0,0,7" Padding="10,8" Cursor="Hand"
+                                    MouseLeftButtonUp="OnAddAccountClick" ToolTip="新开一个独立无痕的 muse.ai 页面">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border x:Name="AddCardIconBg" Width="22" Height="22" CornerRadius="11"
+                                            Background="#0F1114">
+                                        <TextBlock x:Name="AddCardPlus" Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
+                                                   Foreground="#3D7FFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock x:Name="AddCardTitle" Text="添加 Muse 账号" Foreground="#E9EBEE"
+                                               FontSize="13" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    <TextBlock x:Name="AddCardSub" Visibility="Collapsed"/>
+                                </StackPanel>
                             </Border>
-                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="AddCardTitle" Text="添加 Muse 账号" Foreground="#E9EBEE" FontSize="13.5" FontWeight="Bold"/>
-                                <TextBlock x:Name="AddCardSub" Text="新开一个独立无痕的 muse.ai 页面" Foreground="#8A9099" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </DockPanel>
+
+                            <!-- 全局设置统一入口（收纳外观主题、自动审批分级、主任务面板、下载目录、凭证迁移与在线更新） -->
+                            <Button x:Name="BtnGlobalSettings" Template="{StaticResource PillTemplate}"
+                                    Background="#151A22" Foreground="#E9EBEE" Padding="10,8" Margin="0,0,0,8"
+                                    Cursor="Hand" Click="OnOpenGlobalSettingsClick"
+                                    ToolTip="外观主题、自动审批等级、主任务面板、下载目录、凭证迁移与检查更新">
+                                <DockPanel LastChildFill="False" Width="226">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock Text="全局设置" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="GlobalSettingsBadge" FontSize="10.5" Foreground="#3D7FFF"
+                                                   FontWeight="Bold" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                        <Ellipse x:Name="DrawerUpdateDot" Width="7" Height="7" Fill="#FF4D4F"
+                                                 Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+
+                            <!-- 紧凑单行脚注与版本 -->
+                            <DockPanel LastChildFill="False">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="IconLock" Text="&#xE72E;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="10.5" Foreground="#6F7680" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="DrawerFootnoteText" Text="各账号独立隔离存储"
+                                               Foreground="#8A9099" FontSize="10.5" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="VersionBadgeText" DockPanel.Dock="Right"
+                                           Foreground="#6F7680" FontSize="10.5" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </StackPanel>
                     </Border>
 
-                    <!-- 账号列表（最后声明 = 填充剩余垂直空间） -->
-                    <ScrollViewer x:Name="AccountScroller" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="AccountList" Margin="10"/>
-                    </ScrollViewer>
+                    <!-- 中部内容区：账号列表 vs 主任务面板 -->
+                    <Grid>
+                        <DockPanel x:Name="AccountListArea" LastChildFill="True">
+                            <!-- 搜索框 -->
+                            <Border x:Name="SearchBorder" DockPanel.Dock="Top" Background="#0F1114" CornerRadius="10"
+                                    BorderBrush="#23262D" BorderThickness="1" Margin="12,8,12,0">
+                                <DockPanel>
+                                    <TextBlock x:Name="IconSearch" DockPanel.Dock="Left" Text="&#xE721;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="13" Foreground="#6F7680" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <TextBox x:Name="SearchInput" TextChanged="OnSearchTextChanged"
+                                             VerticalContentAlignment="Center" FontSize="13.5"
+                                             Foreground="#E9EBEE" CaretBrush="#E9EBEE" Background="Transparent" BorderThickness="0"
+                                             Padding="0" Margin="10,0,12,0" Height="36"
+                                             VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- 搜索空态 -->
+                            <TextBlock x:Name="DrawerEmpty" DockPanel.Dock="Bottom" Text="没有匹配的账号"
+                                       Foreground="#8A9099" FontSize="12.5" TextAlignment="Center" Padding="0,14"
+                                       Visibility="Collapsed"/>
+
+                            <!-- 账号列表（最后声明 = 填充剩余垂直空间） -->
+                            <ScrollViewer x:Name="AccountScroller" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="AccountList" Margin="10"/>
+                            </ScrollViewer>
+                        </DockPanel>
+
+                        <!-- 主任务面板 -->
+                        <DockPanel x:Name="TaskBoardPanel" LastChildFill="True" Visibility="Collapsed">
+                            <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="12,10,12,6">
+                                <TextBlock x:Name="TaskBoardSummary" Text="进行中 0 · 已完成 0"
+                                           Foreground="#8A9099" FontSize="11.5" VerticalAlignment="Center"/>
+                                <Button x:Name="BtnClearAllTasks" DockPanel.Dock="Right" Content="全部清除"
+                                        Template="{StaticResource PillTemplate}" Background="#1E2127" Foreground="#AEB4BD"
+                                        FontSize="11" Padding="9,4" Cursor="Hand" Click="OnClearAllTasksClick"/>
+                            </DockPanel>
+
+                            <TextBlock x:Name="TaskBoardEmpty" DockPanel.Dock="Top"
+                                       Text="暂无任务简报&#x0a;在任意账号发起对话后会自动汇总到这里"
+                                       Foreground="#8A9099" FontSize="12" LineHeight="20" TextAlignment="Center"
+                                       Margin="16,28,16,0" TextWrapping="Wrap"/>
+
+                            <ScrollViewer x:Name="TaskScroller" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="TaskList" Margin="10,0,10,10"/>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Grid>
                 </DockPanel>
             </Grid>
         </Border>

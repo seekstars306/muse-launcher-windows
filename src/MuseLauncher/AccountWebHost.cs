@@ -26,6 +26,11 @@ public sealed class AccountWebHost : IAsyncDisposable
     private bool disposing;
     private bool failureReported;
     private bool isDarkTheme = true;
+    private int autoApproveLevel;
+    private bool taskBoardEnabled;
+    private int syncedAutoApproveLevel = -1;
+    private bool? syncedTaskBoardEnabled;
+    private bool? syncedThemeCookieDark;
     private int activeDownloads;
 
     public long AccountId { get; }
@@ -55,6 +60,7 @@ public sealed class AccountWebHost : IAsyncDisposable
     public event Action<AccountWebHost, bool, string?>? NavigationCompleted;
     public event Action<AccountWebHost>? RendererFailed;
     public event Action<AccountWebHost, string>? CurrentUrlChanged;
+    public event Action<AccountWebHost, string>? TaskEventReceived;
 
     internal AccountWebHost(long accountId, string profileDirectory, WebView2 control)
     {
@@ -79,7 +85,9 @@ public sealed class AccountWebHost : IAsyncDisposable
         Action<WebView2> attachControl,
         CancellationToken cancellationToken = default,
         bool isDarkTheme = true,
-        string? downloadDirectory = null)
+        string? downloadDirectory = null,
+        int autoApproveLevel = 0,
+        bool taskBoardEnabled = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var proxy = ProxyConfiguration.Parse(configuration.Proxy);
@@ -102,7 +110,12 @@ public sealed class AccountWebHost : IAsyncDisposable
             DefaultBackgroundColor = ThemePalette.For(isDarkTheme).WebViewBgColor,
             Visibility = Visibility.Hidden,
         };
-        var host = new AccountWebHost(accountId, profile, control) { isDarkTheme = isDarkTheme };
+        var host = new AccountWebHost(accountId, profile, control)
+        {
+            isDarkTheme = isDarkTheme,
+            autoApproveLevel = AutoApproveHelper.ClampLevel(autoApproveLevel),
+            taskBoardEnabled = taskBoardEnabled,
+        };
         try
         {
             if (proxy != null)
@@ -213,8 +226,26 @@ public sealed class AccountWebHost : IAsyncDisposable
                 LoadStartAt = null;
             }
             if (success && MuseUrlHelper.IsMusePage(url))
-                _ = ApplyThemeAsync(isDarkTheme, syncDom: true);
+            {
+                syncedAutoApproveLevel = -1;
+                syncedTaskBoardEnabled = null;
+                _ = syncedThemeCookieDark == isDarkTheme
+                    ? SyncThemeDomOnlyAsync(isDarkTheme)
+                    : ApplyThemeAsync(isDarkTheme, syncDom: true);
+                if (autoApproveLevel > AutoApproveHelper.LevelOff) _ = ApplyAutoApproveLevelAsync(autoApproveLevel);
+                if (taskBoardEnabled) _ = ApplyTaskBoardAsync(true);
+            }
             NavigationCompleted?.Invoke(this, success, ErrorMessage);
+        };
+        core.WebMessageReceived += (_, e) =>
+        {
+            if (disposing || !taskBoardEnabled) return;
+            if (!MuseUrlHelper.IsMusePage(e.Source)) return;
+            string raw;
+            try { raw = e.TryGetWebMessageAsString(); }
+            catch { raw = e.WebMessageAsJson; }
+            if (!string.IsNullOrWhiteSpace(raw))
+                TaskEventReceived?.Invoke(this, raw);
         };
         core.PermissionRequested += (_, e) =>
         {
@@ -354,6 +385,7 @@ public sealed class AccountWebHost : IAsyncDisposable
             cookie.SameSite = CoreWebView2CookieSameSiteKind.Lax;
             cookie.Expires = DateTime.UtcNow.AddYears(1);
             core.CookieManager.AddOrUpdateCookie(cookie);
+            syncedThemeCookieDark = dark;
 
             if (syncDom && !IsSuspended && MuseUrlHelper.IsMusePage(core.Source))
                 await core.ExecuteScriptAsync(ThemeHelper.BuildDomThemeSyncScript(dark));
@@ -361,6 +393,68 @@ public sealed class AccountWebHost : IAsyncDisposable
         catch (Exception ex)
         {
             Log.I("MuseTheme", $"sync failed id={AccountId} type={ex.GetType().Name}");
+        }
+    }
+
+    private async Task SyncThemeDomOnlyAsync(bool dark)
+    {
+        if (disposing || IsSuspended || Control.CoreWebView2 == null) return;
+        var core = Control.CoreWebView2;
+        if (!MuseUrlHelper.IsMusePage(core.Source)) return;
+        try
+        {
+            await core.ExecuteScriptAsync(ThemeHelper.BuildDomThemeSyncScript(dark));
+        }
+        catch (Exception ex)
+        {
+            Log.I("MuseTheme", $"dom sync failed id={AccountId} type={ex.GetType().Name}");
+        }
+    }
+
+    public async Task ApplyAutoApproveLevelAsync(int level)
+    {
+        autoApproveLevel = AutoApproveHelper.ClampLevel(level);
+        if (disposing || Control.CoreWebView2 == null) return;
+        if (autoApproveLevel >= AutoApproveHelper.LevelMultiAccount && IsSuspended)
+            ResumeIfSuspended();
+        if (IsSuspended) return;
+        if (!MuseUrlHelper.IsMusePage(Control.CoreWebView2.Source)) return;
+        if (syncedAutoApproveLevel == autoApproveLevel) return;
+        if (syncedAutoApproveLevel == -1 && autoApproveLevel == AutoApproveHelper.LevelOff)
+        {
+            syncedAutoApproveLevel = AutoApproveHelper.LevelOff;
+            return;
+        }
+        try
+        {
+            await Control.CoreWebView2.ExecuteScriptAsync(AutoApproveHelper.BuildSyncScript(autoApproveLevel));
+            syncedAutoApproveLevel = autoApproveLevel;
+        }
+        catch (Exception ex)
+        {
+            Log.I("MuseAutoApprove", $"sync failed id={AccountId} type={ex.GetType().Name}");
+        }
+    }
+
+    public async Task ApplyTaskBoardAsync(bool enabled)
+    {
+        taskBoardEnabled = enabled;
+        if (disposing || IsSuspended || Control.CoreWebView2 == null) return;
+        if (!MuseUrlHelper.IsMusePage(Control.CoreWebView2.Source)) return;
+        if (syncedTaskBoardEnabled == enabled) return;
+        if (syncedTaskBoardEnabled == null && !enabled)
+        {
+            syncedTaskBoardEnabled = false;
+            return;
+        }
+        try
+        {
+            await Control.CoreWebView2.ExecuteScriptAsync(TaskProbeHelper.BuildSyncScript(enabled));
+            syncedTaskBoardEnabled = enabled;
+        }
+        catch (Exception ex)
+        {
+            Log.I("MuseTaskBoard", $"sync failed id={AccountId} type={ex.GetType().Name}");
         }
     }
 
@@ -587,6 +681,7 @@ public sealed class AccountWebHost : IAsyncDisposable
         NavigationCompleted = null;
         RendererFailed = null;
         CurrentUrlChanged = null;
+        TaskEventReceived = null;
         if (browserProcessId != null)
             PendingProfileExits[profileDirectory] = browserExited.Task;
 

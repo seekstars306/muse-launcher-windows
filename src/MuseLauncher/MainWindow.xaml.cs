@@ -16,12 +16,26 @@ namespace MuseLauncher;
 /// <summary>窗口管理展示状态；协调器统一拥有创建中和常驻会话，实际释放淘汰资源。</summary>
 public partial class MainWindow : Window
 {
+    private static readonly SolidColorBrush ReviewAmberBrush = CreateFrozenBrush(0xF5, 0x9E, 0x0B);
+    private static readonly SolidColorBrush ReviewPillBrush = CreateFrozenBrush(0xD9, 0x77, 0x06);
+    private static readonly SolidColorBrush RunningPillBrush = CreateFrozenBrush(0x2F, 0x7C, 0xF6);
+    private static readonly SolidColorBrush EvictedPillBrush = CreateFrozenBrush(0x64, 0x74, 0x8B);
+    private static readonly SolidColorBrush DonePillBrush = CreateFrozenBrush(0x22, 0xA8, 0x49);
+
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     private const int MaxAliveWebviews = 4;
     private const int MinSplashMs = 500;
     private const int SplashTimeoutMs = 8000;
     private readonly AccountsStore store;
     private readonly SessionCoordinator<AccountWebHost, BrowserSessionConfiguration> sessions;
     private readonly BrowserViewState viewState = new();
+    private readonly TaskBoardStore taskBoard = new();
     private readonly CancellationTokenSource lifetime = new();
     private readonly HashSet<long> changingAccounts = new();
     private readonly Dictionary<long, int> recoveryAttempts = new();
@@ -34,6 +48,10 @@ public partial class MainWindow : Window
     private AppUpdateHelper.ReleaseInfo? latestRelease;
     private bool checkingUpdate;
     private bool isDarkTheme = true;
+    private int autoApproveLevel;
+    private bool taskBoardEnabled;
+    private bool showingTaskTab;
+    private bool taskListDirty = true;
     private ThemePalette palette = ThemePalette.Dark;
     private long splashShownAt;
     private long editId = -1;
@@ -62,13 +80,24 @@ public partial class MainWindow : Window
         store = new AccountsStore(new FileKeyValueStore(Path.Combine(appDir, "accounts.json")),
             id => Directory.Exists(ProfilePath(id)));
         isDarkTheme = store.IsDarkTheme();
+        autoApproveLevel = store.GetAutoApproveLevel();
+        taskBoardEnabled = store.IsTaskBoardEnabled();
         palette = ThemePalette.For(isDarkTheme);
         ApplyThemeVisuals();
+        UpdateGlobalSettingsBadge();
+        RenderTaskBoard();
         VersionBadgeText.Text = "v" + UpdateService.CurrentVersion;
-        UpdateDownloadDirTooltip();
 
         sessions = new SessionCoordinator<AccountWebHost, BrowserSessionConfiguration>(MaxAliveWebviews,
-            CreateWebViewAsync, host => host.DisposeAsync().AsTask());
+            CreateWebViewAsync, host =>
+            {
+                if (!closing && !changingAccounts.Contains(host.AccountId) && taskBoardEnabled)
+                {
+                    taskBoard.MarkEvicted(host.AccountId);
+                    RenderTaskBoard();
+                }
+                return host.DisposeAsync().AsTask();
+            });
         toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
         toastTimer.Tick += (_, _) => { toastTimer.Stop(); ToastPopup.IsOpen = false; };
         idleSuspendTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
@@ -189,6 +218,7 @@ public partial class MainWindow : Window
         IconRailTheme.Text = isDarkTheme ? "\uE706" : "\uE708";
         IconDrawerTheme.Text = isDarkTheme ? "\uE706" : "\uE708";
         IconRailExpand.Foreground = palette.SecondaryText;
+        IconRailTasks.Foreground = palette.SecondaryText;
         IconRailTheme.Foreground = palette.SecondaryText;
         IconFullscreen.Foreground = palette.SecondaryText;
         IconRailAdd.Foreground = palette.Accent;
@@ -208,20 +238,24 @@ public partial class MainWindow : Window
         SearchInput.Foreground = palette.Foreground;
         SearchInput.CaretBrush = palette.Foreground;
 
+        DrawerBottomDock.BorderBrush = palette.BorderBrush;
         BtnAddAccount.Background = palette.CardBg;
         AddCardIconBg.Background = palette.InputBg;
         AddCardPlus.Foreground = palette.Accent;
         AddCardTitle.Foreground = palette.Foreground;
         AddCardSub.Foreground = palette.MutedText;
 
-        BtnCredentials.Background = palette.ButtonBg;
-        BtnCredentials.Foreground = palette.Foreground;
         BtnEmptyImport.Background = palette.ButtonBg;
         BtnEmptyImport.Foreground = palette.Foreground;
-        BtnDownloadDir.Background = palette.CardBg;
-        BtnDownloadDir.Foreground = palette.SecondaryText;
-        BtnCheckUpdate.Background = palette.CardBg;
-        BtnCheckUpdate.Foreground = palette.SecondaryText;
+        BtnGlobalSettings.Background = palette.CardBg;
+        BtnGlobalSettings.Foreground = palette.Foreground;
+        GlobalSettingsBadge.Foreground = palette.Accent;
+        UpdateGlobalSettingsBadge();
+        TaskBoardSummary.Foreground = palette.MutedText;
+        TaskBoardEmpty.Foreground = palette.MutedText;
+        BtnClearAllTasks.Background = palette.ButtonBg;
+        BtnClearAllTasks.Foreground = palette.SecondaryText;
+        RenderTaskBoard();
 
         IconLock.Foreground = palette.MutedText;
         DrawerFootnoteText.Foreground = palette.MutedText;
@@ -258,17 +292,342 @@ public partial class MainWindow : Window
         ToastBorder.BorderBrush = palette.ToastBorder;
     }
 
-    // ---------- 下载目录 & 在线更新 ----------
-
-    private void UpdateDownloadDirTooltip()
+    private void UpdateGlobalSettingsBadge()
     {
-        var dir = store.GetDownloadDirectory();
-        BtnDownloadDir.ToolTip = string.IsNullOrEmpty(dir)
-            ? "当前：系统默认下载目录（点击自定义，右键恢复默认）"
-            : $"当前下载目录：{dir}（点击修改，右键恢复默认）";
+        if (GlobalSettingsBadge == null) return;
+        var parts = new List<string>();
+        if (autoApproveLevel > AutoApproveHelper.LevelOff) parts.Add($"审批 L{autoApproveLevel}");
+        if (taskBoardEnabled) parts.Add("任务板");
+        if (parts.Count > 0)
+        {
+            GlobalSettingsBadge.Text = string.Join(" · ", parts);
+            GlobalSettingsBadge.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            GlobalSettingsBadge.Visibility = Visibility.Collapsed;
+        }
     }
 
-    private void OnDownloadDirClick(object sender, RoutedEventArgs e)
+    private bool ToggleTaskBoard()
+    {
+        if (closing) return taskBoardEnabled;
+        var next = !taskBoardEnabled;
+        try { store.SetTaskBoardEnabled(next); }
+        catch (Exception ex) { ReportOperationFailure("未能保存主任务面板设置", ex); return taskBoardEnabled; }
+
+        taskBoardEnabled = next;
+        if (!next)
+        {
+            showingTaskTab = false;
+            taskBoard.ClearAll();
+        }
+        foreach (var host in sessions.Snapshot().Values)
+            _ = host.ApplyTaskBoardAsync(taskBoardEnabled);
+
+        UpdateGlobalSettingsBadge();
+        RenderTaskBoard();
+        Toast(taskBoardEnabled ? "已开启主任务面板（侧栏可查看跨账号任务简报）" : "已关闭主任务面板");
+        return taskBoardEnabled;
+    }
+
+    private void OnRailTasksClick(object sender, RoutedEventArgs e)
+    {
+        if (!taskBoardEnabled) return;
+        showingTaskTab = true;
+        OpenDrawer();
+        RenderTaskBoard();
+    }
+
+    private void OnTabAccountsClick(object sender, RoutedEventArgs e)
+    {
+        showingTaskTab = false;
+        RenderTaskBoard();
+    }
+
+    private void OnTabTasksClick(object sender, RoutedEventArgs e)
+    {
+        if (!taskBoardEnabled) return;
+        showingTaskTab = true;
+        RenderTaskBoard();
+    }
+
+    private void OnClearAllTasksClick(object sender, RoutedEventArgs e)
+    {
+        taskBoard.ClearAll();
+        RenderTaskBoard();
+    }
+
+    private void OnTaskEventReceived(AccountWebHost host, string rawJson)
+    {
+        if (closing || !taskBoardEnabled) return;
+        var parsed = TaskBoardStore.ParseEventJson(rawJson);
+        if (parsed == null) return;
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (taskBoard.ReportEvent(host.AccountId, parsed.Type, parsed.Url, parsed.Title, parsed.Summary, nowMs))
+            RenderTaskBoard();
+    }
+
+    private void RenderTaskBoard()
+    {
+        if (RailTaskGrid == null || DrawerTabBar == null) return;
+        if (!taskBoardEnabled)
+        {
+            RailTaskGrid.Visibility = Visibility.Collapsed;
+            DrawerTabBar.Visibility = Visibility.Collapsed;
+            AccountListArea.Visibility = Visibility.Visible;
+            TaskBoardPanel.Visibility = Visibility.Collapsed;
+            if (TaskList.Children.Count > 0) TaskList.Children.Clear();
+            taskListDirty = false;
+            return;
+        }
+
+        var snap = taskBoard.Snapshot();
+        RailTaskGrid.Visibility = Visibility.Visible;
+        DrawerTabBar.Visibility = Visibility.Visible;
+
+        if (snap.TotalCount > 0)
+        {
+            RailTaskCount.Text = snap.TotalCount > 99 ? "99+" : snap.TotalCount.ToString(CultureInfo.InvariantCulture);
+            RailTaskBadge.Background = snap.NeedsReviewCount > 0
+                ? ReviewAmberBrush
+                : snap.ActiveCount > 0
+                    ? palette.Accent
+                    : palette.StatusLogged;
+            RailTaskBadge.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            RailTaskBadge.Visibility = Visibility.Collapsed;
+        }
+
+        BtnTabTasks.Content = snap.TotalCount > 0 ? $"任务 ({snap.TotalCount})" : "任务";
+        BtnTabAccounts.Background = !showingTaskTab ? palette.Accent : palette.ButtonBg;
+        BtnTabAccounts.Foreground = !showingTaskTab ? Brushes.White : palette.SecondaryText;
+        BtnTabTasks.Background = showingTaskTab ? palette.Accent : palette.ButtonBg;
+        BtnTabTasks.Foreground = showingTaskTab ? Brushes.White : palette.SecondaryText;
+
+        AccountListArea.Visibility = showingTaskTab ? Visibility.Collapsed : Visibility.Visible;
+        TaskBoardPanel.Visibility = showingTaskTab ? Visibility.Visible : Visibility.Collapsed;
+
+        TaskBoardSummary.Text = $"进行中 {snap.ActiveCount} · 已完成 {snap.CompletedCount}";
+        BtnClearAllTasks.IsEnabled = snap.TotalCount > 0;
+        TaskBoardEmpty.Visibility = snap.TotalCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var listVisible = DrawerContent.Visibility == Visibility.Visible && showingTaskTab;
+        if (!listVisible)
+        {
+            taskListDirty = true;
+            return;
+        }
+        taskListDirty = false;
+
+        TaskList.Children.Clear();
+        if (snap.TotalCount == 0) return;
+
+        var activeGroup = snap.Tasks.Where(t => t.State != TaskBriefState.Completed).ToList();
+        var doneGroup = snap.Tasks.Where(t => t.State == TaskBriefState.Completed).ToList();
+
+        if (activeGroup.Count > 0)
+        {
+            TaskList.Children.Add(MakeTaskSectionHeader($"进行中 ({activeGroup.Count})"));
+            foreach (var item in activeGroup) TaskList.Children.Add(MakeTaskCard(item));
+        }
+        if (doneGroup.Count > 0)
+        {
+            TaskList.Children.Add(MakeTaskSectionHeader($"已完成 ({doneGroup.Count})"));
+            foreach (var item in doneGroup) TaskList.Children.Add(MakeTaskCard(item));
+        }
+    }
+
+    private TextBlock MakeTaskSectionHeader(string title) => new()
+    {
+        Text = title,
+        Foreground = palette.MutedText,
+        FontSize = 11,
+        FontWeight = FontWeights.Bold,
+        Margin = new Thickness(4, 6, 4, 4),
+    };
+
+    private FrameworkElement MakeTaskCard(TaskBrief brief)
+    {
+        var account = store.FindById(brief.AccountId);
+        var accountName = account?.Name ?? $"账号 {brief.AccountId}";
+
+        var card = new Border
+        {
+            Background = palette.RowBg,
+            BorderBrush = brief.State == TaskBriefState.NeedsReview
+                ? ReviewAmberBrush
+                : brief.State == TaskBriefState.Running ? palette.Accent : palette.BorderBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(9, 8, 9, 8),
+            Margin = new Thickness(0, 0, 0, 6),
+            Cursor = Cursors.Hand,
+            ToolTip = "点击跳转到该会话并移除此简报",
+        };
+
+        var root = new StackPanel();
+        var header = new DockPanel { LastChildFill = true };
+
+        var removeBtn = new Button
+        {
+            Content = "×",
+            Width = 22,
+            Height = 22,
+            FontSize = 13,
+            FontWeight = FontWeights.Bold,
+            Foreground = palette.MutedText,
+            Background = palette.ButtonBg,
+            Template = (ControlTemplate)Resources["PillTemplate"],
+            ToolTip = "仅移除此任务简报",
+            Margin = new Thickness(4, 0, 0, 0),
+        };
+        DockPanel.SetDock(removeBtn, Dock.Right);
+        removeBtn.Click += (_, e) =>
+        {
+            e.Handled = true;
+            taskBoard.Remove(brief.Key);
+            RenderTaskBoard();
+        };
+        header.Children.Add(removeBtn);
+
+        var (pillText, pillBrush) = brief.State switch
+        {
+            TaskBriefState.NeedsReview => ("待审核", ReviewPillBrush),
+            TaskBriefState.Running => (brief.Evicted ? "已休眠" : "进行中", brief.Evicted ? EvictedPillBrush : RunningPillBrush),
+            _ => ("已完成", DonePillBrush),
+        };
+        var pill = new Border
+        {
+            Background = pillBrush,
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(6, 2, 6, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 0, 0),
+            Child = new TextBlock { Text = pillText, Foreground = Brushes.White, FontSize = 10, FontWeight = FontWeights.Bold },
+        };
+        DockPanel.SetDock(pill, Dock.Right);
+        header.Children.Add(pill);
+
+        var tile = AvatarStore.MakeAvatarTile(22, account?.Avatar, account?.AvatarImage, palette);
+        DockPanel.SetDock(tile, Dock.Left);
+        header.Children.Add(tile);
+
+        header.Children.Add(new TextBlock
+        {
+            Text = accountName,
+            Foreground = palette.SecondaryText,
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+
+        root.Children.Add(header);
+        root.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrEmpty(brief.Title) ? "新对话任务" : brief.Title,
+            Foreground = palette.Foreground,
+            FontSize = 12.5,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 5, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        if (!string.IsNullOrEmpty(brief.Summary))
+        {
+            root.Children.Add(new TextBlock
+            {
+                Text = brief.Summary,
+                Foreground = palette.MutedText,
+                FontSize = 11,
+                Margin = new Thickness(0, 2, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+        }
+
+        card.Child = root;
+        card.MouseLeftButtonUp += async (_, e) =>
+        {
+            if (IsButtonSource(e.OriginalSource as DependencyObject)) return;
+            e.Handled = true;
+            await OpenTaskBriefAsync(brief);
+        };
+        return card;
+    }
+
+    private async Task OpenTaskBriefAsync(TaskBrief brief)
+    {
+        taskBoard.Remove(brief.Key);
+        RenderTaskBoard();
+        if (store.FindById(brief.AccountId) == null) return;
+
+        await SwitchTo(brief.AccountId, animate: true);
+        if (closing || string.IsNullOrEmpty(brief.ChatUrl) || !MuseUrlHelper.IsMusePage(brief.ChatUrl)) return;
+        if (sessions.Current is { IsDisposed: false } host && host.AccountId == brief.AccountId)
+        {
+            var currentNorm = TaskBoardStore.NormalizeChatUrl(host.CurrentUrl);
+            var targetNorm = TaskBoardStore.NormalizeChatUrl(brief.ChatUrl);
+            if (!string.IsNullOrEmpty(targetNorm) && !string.Equals(currentNorm, targetNorm, StringComparison.Ordinal))
+                host.Navigate(brief.ChatUrl);
+        }
+    }
+
+    private int SetAutoApproveLevel(int nextLevel)
+    {
+        nextLevel = AutoApproveHelper.ClampLevel(nextLevel);
+        if (nextLevel == autoApproveLevel || closing) return autoApproveLevel;
+        if (autoApproveLevel == AutoApproveHelper.LevelOff && nextLevel > AutoApproveHelper.LevelOff)
+        {
+            var confirm = MessageBox.Show(
+                $"即将开启自动审批（L{nextLevel} · {AutoApproveHelper.LevelShortName(nextLevel)}）。\n\n程序会在 muse.ai 页面自动点击「始终允许 / 允许 / 审核」等审批按钮（拒绝族与历史记录不会被点击）。可随时在全局设置中降级或关闭。\n\n确认开启？",
+                "开启自动审批助手",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return autoApproveLevel;
+        }
+        try { store.SetAutoApproveLevel(nextLevel); }
+        catch (Exception ex) { ReportOperationFailure("未能保存自动审批设置", ex); return autoApproveLevel; }
+
+        autoApproveLevel = nextLevel;
+        UpdateGlobalSettingsBadge();
+        foreach (var host in sessions.Snapshot().Values)
+            _ = host.ApplyAutoApproveLevelAsync(autoApproveLevel);
+        Toast(autoApproveLevel == AutoApproveHelper.LevelOff
+            ? "已关闭自动审批助手"
+            : $"自动审批已切换为 L{autoApproveLevel} · {AutoApproveHelper.LevelShortName(autoApproveLevel)}");
+        return autoApproveLevel;
+    }
+
+    private void OnOpenGlobalSettingsClick(object sender, RoutedEventArgs e)
+    {
+        if (closing) return;
+        var hasUpdate = latestRelease != null
+            && AppUpdateHelper.IsNewerVersion(latestRelease.VersionName, UpdateService.CurrentVersion);
+        var dialog = new GlobalSettingsWindow(
+            isDarkTheme,
+            autoApproveLevel,
+            taskBoardEnabled,
+            store.GetDownloadDirectory(),
+            UpdateService.CurrentVersion,
+            hasUpdate,
+            toggleTheme: () => { OnToggleThemeClick(this, new RoutedEventArgs()); return isDarkTheme; },
+            setAutoApproveLevel: SetAutoApproveLevel,
+            toggleTaskBoard: ToggleTaskBoard,
+            pickDownloadDir: PickDownloadDirectory,
+            resetDownloadDir: ResetDownloadDirectory,
+            openCredentials: () => OnCredentialsClick(this, new RoutedEventArgs()),
+            checkUpdate: () => OnCheckUpdateClick(this, new RoutedEventArgs()))
+        { Owner = this };
+        dialog.ShowDialog();
+    }
+
+    // ---------- 下载目录 & 在线更新 ----------
+
+    private string PickDownloadDirectory()
     {
         var dialog = new OpenFolderDialog
         {
@@ -277,28 +636,37 @@ public partial class MainWindow : Window
         var current = store.GetDownloadDirectory();
         if (!string.IsNullOrEmpty(current) && Directory.Exists(current))
             dialog.InitialDirectory = current;
-        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
+            return current;
         try
         {
             store.SetDownloadDirectory(dialog.FolderName);
-            UpdateDownloadDirTooltip();
             foreach (var host in sessions.Snapshot().Values)
                 host.ApplyDownloadDirectory(dialog.FolderName);
             Toast("下载目录已设为：" + dialog.FolderName);
+            return dialog.FolderName;
         }
-        catch (Exception ex) { ReportOperationFailure("未能保存下载目录", ex); }
+        catch (Exception ex)
+        {
+            ReportOperationFailure("未能保存下载目录", ex);
+            return current;
+        }
     }
 
-    private void OnDownloadDirRightClick(object sender, MouseButtonEventArgs e)
+    private string ResetDownloadDirectory()
     {
-        if (string.IsNullOrEmpty(store.GetDownloadDirectory())) return;
+        if (string.IsNullOrEmpty(store.GetDownloadDirectory())) return "";
         try
         {
             store.SetDownloadDirectory("");
-            UpdateDownloadDirTooltip();
             Toast("已恢复系统默认下载目录（新建或重建会话后生效）");
+            return "";
         }
-        catch (Exception ex) { ReportOperationFailure("未能重置下载目录", ex); }
+        catch (Exception ex)
+        {
+            ReportOperationFailure("未能重置下载目录", ex);
+            return store.GetDownloadDirectory();
+        }
     }
 
     private string? GetActiveAccountProxy()
@@ -387,6 +755,9 @@ public partial class MainWindow : Window
     private async Task SuspendIdleBackgroundSessionsAsync()
     {
         if (closing) return;
+        // L3 全后台保活永不挂起；L2 在窗口非最小化时不挂起其他已加载账号
+        if (autoApproveLevel >= AutoApproveHelper.LevelFullBackground) return;
+        if (autoApproveLevel >= AutoApproveHelper.LevelMultiAccount && WindowState != WindowState.Minimized) return;
         var current = sessions.Current;
         var snapshot = sessions.Snapshot();
         var now = Environment.TickCount64;
@@ -394,7 +765,7 @@ public partial class MainWindow : Window
             kv.Key,
             ReferenceEquals(current, kv.Value),
             kv.Value.IsSuspended,
-            kv.Value.IsBusyInBackground,
+            kv.Value.IsBusyInBackground || (taskBoardEnabled && taskBoard.HasRunningTask(kv.Key)),
             kv.Value.LastActiveAt));
 
         foreach (var id in IdleSuspendPolicy.SelectAccountsToSuspend(activities, now))
@@ -461,6 +832,10 @@ public partial class MainWindow : Window
             DrawerContent.Visibility = Visibility.Collapsed;
             SidebarEdgeTrigger.Visibility = Visibility.Collapsed;
         }
+        if (DrawerContent.Visibility == Visibility.Visible && taskBoardEnabled && showingTaskTab && taskListDirty)
+        {
+            RenderTaskBoard();
+        }
     }
 
     // ---------- WebView2 生命周期与外链栏 ----------
@@ -470,7 +845,8 @@ public partial class MainWindow : Window
     {
         var host = await AccountWebHost.CreateAsync(id, configuration,
             control => WebContainer.Children.Add(control), cancellationToken,
-            isDarkTheme: isDarkTheme, downloadDirectory: store.GetDownloadDirectory());
+            isDarkTheme: isDarkTheme, downloadDirectory: store.GetDownloadDirectory(),
+            autoApproveLevel: autoApproveLevel, taskBoardEnabled: taskBoardEnabled);
         try
         {
             if (PendingCredentials.Exists(configuration.ProfileDirectory!))
@@ -492,6 +868,7 @@ public partial class MainWindow : Window
             host.NavigationCompleted += OnNavigationCompleted;
             host.RendererFailed += OnRendererFailed;
             host.CurrentUrlChanged += OnCurrentUrlChanged;
+            host.TaskEventReceived += OnTaskEventReceived;
             return host;
         }
         catch
@@ -660,6 +1037,8 @@ public partial class MainWindow : Window
             }
             host.ResumeIfSuspended();
             host.TouchActivity();
+            _ = host.ApplyAutoApproveLevelAsync(autoApproveLevel);
+            _ = host.ApplyTaskBoardAsync(taskBoardEnabled);
             viewState.BindHost(id, version);
             viewState.SetError(id, version, null);
             RefreshVisibleState();
@@ -745,9 +1124,11 @@ public partial class MainWindow : Window
             // 落盘成功后才删目录，保存失败不会留下“账号仍在、登录数据已删”的状态。
             store.Remove(id);
             AvatarStore.DeleteImage(existing.AvatarImage);
+            taskBoard.RemoveByAccount(id);
             recoveryAttempts.Remove(id);
             editId = confirmDelId = -1;
             RenderAccounts();
+            RenderTaskBoard();
             var removed = await DeleteProfileDirectoryAsync(ProfilePath(id));
             Toast(removed ? Strings.ToastDeleted : "账号已移除，但旧目录仍被占用；已保留，不会用于新账号");
         }
