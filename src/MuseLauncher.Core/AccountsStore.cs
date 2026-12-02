@@ -276,4 +276,7 @@ public sealed class AccountsStore
 
     public bool IsTaskBoardEnabled() { lock (gate) return prefs.GetBoolean("taskBoardEnabled", false); }
     public void SetTaskBoardEnabled(bool value) { lock (gate) prefs.PutBoolean("taskBoardEnabled", value); }
+
+    public string GetLanguage() { lock (gate) return LanguageHelper.Normalize(prefs.GetString("language", LanguageHelper.System)); }
+    public void SetLanguage(string? language) { lock (gate) prefs.PutString("language", LanguageHelper.Normalize(language)); }
 }

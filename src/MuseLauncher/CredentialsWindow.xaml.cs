@@ -19,9 +19,25 @@ public partial class CredentialsWindow : Window
         this.export = export;
         this.import = import;
         InitializeComponent();
+        ApplyLanguage();
         ExportMode.IsEnabled = canExport;
         if (!canExport) ImportMode.IsChecked = true;
         Closing += OnClosing;
+    }
+
+    private void ApplyLanguage()
+    {
+        Title = Strings.CredTitle;
+        HeadingText.Text = Strings.CredHeading;
+        DescText.Text = Strings.CredDesc;
+        ExportMode.Content = Strings.CredModeExport;
+        ImportMode.Content = Strings.CredModeImport;
+        ConfirmLabel.Text = Strings.CredPwdConfirm;
+        NoteText.Text = Strings.CredNote;
+        CloseButton.Content = Strings.BtnClose;
+        var exporting = ExportMode.IsChecked == true;
+        PasswordLabel.Text = exporting ? Strings.CredPwdSet : Strings.CredPwdEnter;
+        RunButton.Content = exporting ? Strings.CredRunExport : Strings.CredRunImport;
     }
 
     private void OnModeChanged(object sender, RoutedEventArgs e)
@@ -29,8 +45,8 @@ public partial class CredentialsWindow : Window
         if (RunButton == null) return;
         var exporting = ExportMode.IsChecked == true;
         ConfirmPanel.Visibility = exporting ? Visibility.Visible : Visibility.Collapsed;
-        PasswordLabel.Text = exporting ? "设置文件密码（至少 8 个字符）" : "文件密码";
-        RunButton.Content = exporting ? "选择文件并导出" : "选择文件并导入";
+        PasswordLabel.Text = exporting ? Strings.CredPwdSet : Strings.CredPwdEnter;
+        RunButton.Content = exporting ? Strings.CredRunExport : Strings.CredRunImport;
         Status.Text = "";
     }
 
@@ -41,12 +57,12 @@ public partial class CredentialsWindow : Window
         var passphrase = PasswordInput.Password;
         if (passphrase.Length == 0 || (exporting && passphrase.Length < 8))
         {
-            Status.Text = exporting ? "请设置至少 8 个字符的密码。" : "请输入文件密码。";
+            Status.Text = exporting ? Strings.CredErrPwdShort : Strings.CredErrPwdEmpty;
             return;
         }
         if (exporting && passphrase != ConfirmInput.Password)
         {
-            Status.Text = "两次输入的密码不一致。";
+            Status.Text = Strings.CredErrPwdMismatch;
             return;
         }
         string path;
@@ -54,7 +70,7 @@ public partial class CredentialsWindow : Window
         {
             var dialog = new SaveFileDialog
             {
-                Title = "导出加密凭证", Filter = "Muse 加密凭证|*.musecred", DefaultExt = ".musecred",
+                Title = Strings.CredDialogExportTitle, Filter = Strings.CredDialogFilter, DefaultExt = ".musecred",
                 FileName = "Muse-accounts-" + DateTime.Now.ToString("yyyyMMdd") + ".musecred",
             };
             if (dialog.ShowDialog(this) != true) return;
@@ -64,7 +80,7 @@ public partial class CredentialsWindow : Window
         {
             var dialog = new OpenFileDialog
             {
-                Title = "导入加密凭证", Filter = "Muse 加密凭证|*.musecred", CheckFileExists = true,
+                Title = Strings.CredDialogImportTitle, Filter = Strings.CredDialogFilter, CheckFileExists = true,
             };
             if (dialog.ShowDialog(this) != true) return;
             path = dialog.FileName;
@@ -80,7 +96,7 @@ public partial class CredentialsWindow : Window
         ModePanel.IsEnabled = RunButton.IsEnabled = CloseButton.IsEnabled = false;
         PasswordInput.IsEnabled = ConfirmInput.IsEnabled = false;
         Progress.Visibility = Visibility.Visible;
-        Status.Text = exporting ? "正在收集账号凭证…" : "正在解密并验证文件…";
+        Status.Text = exporting ? Strings.CredStatusCollecting : Strings.CredStatusDecrypting;
         try
         {
             var progress = new Progress<string>(message =>
@@ -91,12 +107,12 @@ public partial class CredentialsWindow : Window
         }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
         {
-            Status.Text = "未完成：" + ex.Message;
+            Status.Text = Strings.CredErrPrefix + ex.Message;
         }
         catch (Exception)
         {
             // 文件路径、代理和 Cookie 不进入日志或异常详情。
-            Status.Text = "未完成。请检查文件权限、磁盘空间或 WebView2 环境后重试；现有账号已保留。";
+            Status.Text = Strings.CredErrGeneric;
         }
         finally
         {

@@ -24,7 +24,7 @@ public partial class MainWindow
     private HashSet<long> BeginCredentialTransfer()
     {
         if (closing || credentialTransferBusy || changingAccounts.Count > 0)
-            throw new InvalidOperationException("请等待账号操作完成");
+            throw new InvalidOperationException(Strings.CredOpBusy);
         credentialTransferBusy = true;
         transition?.Cancel();
         editId = confirmDelId = -1;
@@ -64,7 +64,7 @@ public partial class MainWindow
         if (closing) return;
         if (cleanupFailed)
         {
-            if (current > 0) viewState.SetError(current, viewState.Version, "浏览器释放失败，请重新打开启动器后重试");
+            if (current > 0) viewState.SetError(current, viewState.Version, Strings.CredBrowserReleaseFailed);
             RefreshVisibleState();
             return;
         }
@@ -97,19 +97,19 @@ public partial class MainWindow
             foreach (var host in sessions.Snapshot().Values)
             {
                 if (!await host.Core.TrySuspendAsync())
-                    throw new InvalidDataException("有账号页面暂时无法暂停，请结束页面任务后重试导出");
+                    throw new InvalidDataException(Strings.CredPagePauseFailed);
                 paused.Add(host);
             }
             var accounts = store.All();
-            if (accounts.Count == 0) throw new InvalidDataException("没有可导出的账号");
-            if (accounts.Count > CredentialArchive.MaximumAccounts) throw new InvalidDataException("账号数量超过导出上限");
+            if (accounts.Count == 0) throw new InvalidDataException(Strings.CredNoAccounts);
+            if (accounts.Count > CredentialArchive.MaximumAccounts) throw new InvalidDataException(Strings.CredTooManyAccounts);
             var bundle = new CredentialBundle();
             var unavailable = new HashSet<string>(StringComparer.Ordinal);
             long avatarBytes = 0;
             for (var index = 0; index < accounts.Count; index++)
             {
                 var account = accounts[index];
-                progress.Report($"正在收集账号 {index + 1}/{accounts.Count}…");
+                progress.Report(Strings.F(nameof(Strings.CredCollectingAccountFmt), index + 1, accounts.Count));
                 var item = new CredentialAccount
                 {
                     Name = account.Name, Avatar = account.Avatar, Proxy = account.Proxy,
@@ -119,10 +119,10 @@ public partial class MainWindow
                 {
                     var file = new FileInfo(account.AvatarImage);
                     if (!file.Exists || file.Length > 5 * 1024 * 1024)
-                        throw new InvalidDataException("有账号的头像无法读取或超过 5 MB，请修正后再导出");
+                        throw new InvalidDataException(Strings.CredAvatarBad);
                     avatarBytes += file.Length;
                     if (avatarBytes > 24 * 1024 * 1024)
-                        throw new InvalidDataException("头像总大小超过 24 MB，请缩小图片后再导出");
+                        throw new InvalidDataException(Strings.CredAvatarTotalTooLarge);
                     item.AvatarExtension = file.Extension.ToLowerInvariant();
                     item.AvatarImage = await File.ReadAllBytesAsync(file.FullName);
                     ValidateAvatar(item.AvatarImage);
@@ -192,15 +192,16 @@ public partial class MainWindow
                 else item.CookiesCaptured = true;
                 bundle.Accounts.Add(item);
             }
-            progress.Report("正在加密并写入文件…");
+            progress.Report(Strings.CredEncrypting);
             await Task.Run(() =>
             {
                 var encrypted = CredentialArchive.Encrypt(bundle, passphrase);
                 try { WriteCredentialFile(path, encrypted); }
                 finally { CryptographicOperations.ZeroMemory(encrypted); }
             });
-            return $"已加密导出 {bundle.Accounts.Count} 个账号。" + (unavailable.Count == 0 ? ""
-                : "\n以下账号未能取得登录态，导入后需要重新登录：" + string.Join("、", unavailable));
+            var sep = Strings.IsChinese ? "、" : ", ";
+            return Strings.F(nameof(Strings.CredExportDoneFmt), bundle.Accounts.Count) + (unavailable.Count == 0 ? ""
+                : Strings.CredExportMissingCookies + string.Join(sep, unavailable));
         }
         finally
         {
@@ -212,7 +213,7 @@ public partial class MainWindow
             }
             await EndCredentialTransferAsync(activeAccounts);
             if (resumeFailed)
-                throw new InvalidDataException("导出后的账号页面未能恢复，请重新打开启动器；账号配置已保留");
+                throw new InvalidDataException(Strings.CredExportRestoreFailed);
         }
     }
 
@@ -225,19 +226,19 @@ public partial class MainWindow
             {
                 using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 if (file.Length > CredentialArchive.MaximumFileBytes)
-                    throw new InvalidDataException("凭证文件过大");
+                    throw new InvalidDataException(Strings.CredFileTooLarge);
                 var encrypted = new byte[checked((int)file.Length)];
                 try { file.ReadExactly(encrypted); return CredentialArchive.Decrypt(encrypted, passphrase); }
                 finally { CryptographicOperations.ZeroMemory(encrypted); }
             });
             foreach (var item in bundle.Accounts)
                 if (item.AvatarImage is { Length: > 0 }) ValidateAvatar(item.AvatarImage);
-            progress.Report("正在追加账号，不覆盖现有配置…");
+            progress.Report(Strings.CredAppending);
             var drafts = bundle.Accounts.Select(item => new Account(1, item.Name)
             {
                 Avatar = item.Avatar, Proxy = item.Proxy, ForceProxy = item.ForceProxy, Tags = new(item.Tags),
             }).ToArray();
-            progress.Report("正在准备账号资料…");
+            progress.Report(Strings.CredPreparing);
             var createdProfiles = new List<string>();
             var createdAvatars = new List<string>();
             IReadOnlyList<Account> imported;
@@ -251,7 +252,7 @@ public partial class MainWindow
                         var item = bundle.Accounts[index];
                         var profile = ProfilePath(account.Id);
                         // ID 分配会跳过已有目录；任何碰撞都停止，不覆盖。
-                        if (Directory.Exists(profile) || File.Exists(profile)) throw new IOException("新账号目录已占用");
+                        if (Directory.Exists(profile) || File.Exists(profile)) throw new IOException(Strings.CredDirOccupied);
                         Directory.CreateDirectory(profile);
                         createdProfiles.Add(profile);
                         if (item.CookiesCaptured && item.Cookies.Count > 0)
@@ -293,7 +294,7 @@ public partial class MainWindow
             var needsLogin = new List<string>();
             for (var index = 0; index < imported.Count; index++)
             {
-                progress.Report($"正在恢复登录 Cookie {index + 1}/{imported.Count}…");
+                progress.Report(Strings.F(nameof(Strings.CredRestoringCookiesFmt), index + 1, imported.Count));
                 var account = imported[index];
                 var item = bundle.Accounts[index];
                 if (!item.CookiesCaptured || item.Cookies.Count == 0)
@@ -320,10 +321,11 @@ public partial class MainWindow
                     }
                 }
             }
-            return $"已追加 {imported.Count} 个账号，现有账号未覆盖。"
-                + (needsLogin.Count == 0 ? "\nCookie 已写入；是否仍有效需在打开 Muse 时确认。"
-                    : "\n以下账号需要重新登录：" + string.Join("、", needsLogin)
-                        + "\n其他账号的 Cookie 是否仍有效，请打开 Muse 后确认。");
+            var sep = Strings.IsChinese ? "、" : ", ";
+            return Strings.F(nameof(Strings.CredImportDoneFmt), imported.Count)
+                + (needsLogin.Count == 0 ? Strings.CredImportCookiesWritten
+                    : Strings.CredImportNeedRelogin + string.Join(sep, needsLogin)
+                        + Strings.CredImportVerifyOthers);
         }
         finally
         {
@@ -344,7 +346,7 @@ public partial class MainWindow
             image.EndInit();
             image.Freeze();
         }
-        catch (Exception) { throw new InvalidDataException("凭证包中有无法读取的头像图片"); }
+        catch (Exception) { throw new InvalidDataException(Strings.CredAvatarInvalidInArchive); }
     }
 
     private static void WriteCredentialFile(string path, byte[] encrypted)

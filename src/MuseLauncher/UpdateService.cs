@@ -62,7 +62,7 @@ public static class UpdateService
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(release.AssetUrl))
-            throw new InvalidOperationException("该版本未提供 Windows 安装包下载链接");
+            throw new InvalidOperationException(Strings.UpdateNoWindowsAsset);
 
         Directory.CreateDirectory(destinationDirectory);
         var safeName = Path.GetFileName(string.IsNullOrWhiteSpace(release.AssetName)

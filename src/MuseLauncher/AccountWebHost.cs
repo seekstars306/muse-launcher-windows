@@ -130,6 +130,7 @@ public sealed class AccountWebHost : IAsyncDisposable
             var options = new CoreWebView2EnvironmentOptions(string.Join(" ", arguments))
             {
                 ExclusiveUserDataFolderAccess = true,
+                Language = LanguageHelper.ToBrowserLocaleTag(Strings.CurrentPreference),
             };
             host.environment = await CoreWebView2Environment.CreateAsync(null, profile, options);
             host.environment.BrowserProcessExited += host.OnBrowserProcessExited;
@@ -218,7 +219,7 @@ public sealed class AccountWebHost : IAsyncDisposable
             Errored = !success;
             Loaded |= success;
             ErrorMessage = success ? null : e.IsSuccess
-                ? "HTTP " + e.HttpStatusCode + "（检查代理认证或目标站点响应）"
+                ? "HTTP " + e.HttpStatusCode + Strings.WebErrAuthHint
                 : DescribeError(e.WebErrorStatus);
             if (LoadStartAt is long started)
             {
@@ -311,17 +312,17 @@ public sealed class AccountWebHost : IAsyncDisposable
 
     private static string DescribeError(CoreWebView2WebErrorStatus status) => status switch
     {
-        CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect => "证书域名不匹配",
-        CoreWebView2WebErrorStatus.CertificateExpired => "证书已过期",
-        CoreWebView2WebErrorStatus.CertificateIsInvalid => "证书无效",
-        CoreWebView2WebErrorStatus.ServerUnreachable => "服务器无法访问",
-        CoreWebView2WebErrorStatus.Timeout => "连接超时",
-        CoreWebView2WebErrorStatus.ConnectionAborted => "连接被中止",
-        CoreWebView2WebErrorStatus.ConnectionReset => "连接被重置",
-        CoreWebView2WebErrorStatus.CannotConnect => "无法建立连接（检查代理地址与协议）",
-        CoreWebView2WebErrorStatus.HostNameNotResolved => "无法解析主机名",
-        CoreWebView2WebErrorStatus.ValidProxyAuthenticationRequired => "本机代理认证失败",
-        CoreWebView2WebErrorStatus.ValidAuthenticationCredentialsRequired => "目标站点需要身份认证",
+        CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect => Strings.WebErrCertMismatch,
+        CoreWebView2WebErrorStatus.CertificateExpired => Strings.WebErrCertExpired,
+        CoreWebView2WebErrorStatus.CertificateIsInvalid => Strings.WebErrCertInvalid,
+        CoreWebView2WebErrorStatus.ServerUnreachable => Strings.WebErrHostUnreachable,
+        CoreWebView2WebErrorStatus.Timeout => Strings.WebErrTimeout,
+        CoreWebView2WebErrorStatus.ConnectionAborted => Strings.WebErrAborted,
+        CoreWebView2WebErrorStatus.ConnectionReset => Strings.WebErrReset,
+        CoreWebView2WebErrorStatus.CannotConnect => Strings.WebErrCannotConnect,
+        CoreWebView2WebErrorStatus.HostNameNotResolved => Strings.WebErrDnsFailed,
+        CoreWebView2WebErrorStatus.ValidProxyAuthenticationRequired => Strings.WebErrProxyAuth,
+        CoreWebView2WebErrorStatus.ValidAuthenticationCredentialsRequired => Strings.WebErrSiteAuth,
         _ => status.ToString(),
     };
 

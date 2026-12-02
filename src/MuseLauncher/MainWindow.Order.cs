@@ -15,7 +15,7 @@ public partial class MainWindow
     private void AttachAccountOrderHandlers(Border row, Account account)
     {
         row.AllowDrop = true;
-        row.ToolTip = "按住头像或账号名称上下拖动，调整顺序";
+        row.ToolTip = Strings.DragReorderHint;
         var normalBrush = row.BorderBrush;
         var normalThickness = row.BorderThickness;
         void ResetMarker()
@@ -93,6 +93,6 @@ public partial class MainWindow
             store.Move(id, targetId, after);
             RenderAccounts();
         }
-        catch (Exception ex) { ReportOperationFailure("账号顺序未保存", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.OrderSaveFailed, ex); }
     }
 }

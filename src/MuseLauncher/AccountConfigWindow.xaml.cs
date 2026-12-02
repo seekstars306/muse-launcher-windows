@@ -37,6 +37,7 @@ public partial class AccountConfigWindow : Window
         this.save = save;
         this.palette = palette ?? ThemePalette.Dark;
         InitializeComponent();
+        ApplyLanguage();
         ApplyTheme();
 
         AvatarInput.Text = account.Avatar;
@@ -48,6 +49,28 @@ public partial class AccountConfigWindow : Window
         UpdateTile();
         Loaded += (_, _) => NameInput.Focus();
         Closed += (_, _) => lifetime.Cancel();
+    }
+
+    private void ApplyLanguage()
+    {
+        Title = Strings.ConfigTitle;
+        LblAvatar.Text = Strings.ConfigAvatar;
+        UploadAvatarBtn.Content = Strings.ConfigAvatarPick;
+        ClearAvatarBtn.Content = Strings.ConfigAvatarReset;
+        HintAvatar.Text = Strings.ConfigAvatarHint;
+        LblName.Text = Strings.ConfigName;
+        LblProxy.Text = Strings.ConfigProxy;
+        DetectBtn.Content = Strings.ConfigProxyDetect;
+        TestBtn.Content = Strings.ConfigProxyTest;
+        ForceProxyCheck.Content = Strings.ConfigProxyForceCheck;
+        HintProxy1.Text = Strings.ConfigProxyHint;
+        HintProxy2.Text = Strings.ConfigProxyHint2;
+        LblTags.Text = Strings.ConfigTags;
+        HintTags.Text = Strings.ConfigTagsFullHint;
+        ShortcutBtn.Content = Strings.ConfigShortcutBtn;
+        ShortcutBtn.ToolTip = Strings.ConfigShortcutTooltip;
+        SaveBtn.Content = Strings.ConfigSave;
+        CancelBtn.Content = Strings.BtnCancel;
     }
 
     private void ApplyTheme()
@@ -130,8 +153,8 @@ public partial class AccountConfigWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择账号头像",
-            Filter = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif|所有文件|*.*",
+            Title = Strings.ConfigAvatarDialogTitle,
+            Filter = Strings.ConfigAvatarDialogFilter,
             CheckFileExists = true,
             Multiselect = false,
         };
@@ -141,20 +164,20 @@ public partial class AccountConfigWindow : Window
             {
                 var extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
                 if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif"))
-                    throw new InvalidDataException("请选择 PNG、JPG、BMP 或 GIF 图片");
+                    throw new InvalidDataException(Strings.ConfigAvatarInvalidType);
                 if (new FileInfo(dialog.FileName).Length > 5 * 1024 * 1024)
-                    throw new InvalidDataException("头像文件不能超过 5 MB");
+                    throw new InvalidDataException(Strings.ConfigAvatarTooLarge);
                 var previous = avatarImagePath;
                 LoadAvatarImage(dialog.FileName);
                 if (AvatarImagePreview.Source == null)
                 {
                     LoadAvatarImage(previous);
-                    TestStatus.Text = "无法读取头像图片：文件损坏或格式不受支持";
+                    TestStatus.Text = Strings.ConfigAvatarReadCorrupt;
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                TestStatus.Text = "无法读取头像图片：" + ex.Message;
+                TestStatus.Text = Strings.F(nameof(Strings.ConfigAvatarReadFailedFmt), ex.Message);
             }
         }
     }
@@ -177,11 +200,11 @@ public partial class AccountConfigWindow : Window
             if (!string.IsNullOrEmpty(name)) preview.Name = name;
 
             var path = DesktopShortcutHelper.CreateAccountShortcut(preview, palette);
-            TestStatus.Text = "已创建桌面快捷方式：" + Path.GetFileName(path);
+            TestStatus.Text = Strings.F(nameof(Strings.ConfigShortcutCreatedFmt), Path.GetFileName(path));
         }
         catch (Exception ex)
         {
-            TestStatus.Text = "创建快捷方式失败：" + ex.Message;
+            TestStatus.Text = Strings.F(nameof(Strings.ConfigShortcutFailedFmt), ex.Message);
             Log.I("Shortcut", "create failed: " + ex.GetType().Name);
         }
     }
@@ -194,10 +217,10 @@ public partial class AccountConfigWindow : Window
         var source = Path.GetFullPath(avatarImagePath);
         var extension = Path.GetExtension(source).ToLowerInvariant();
         if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif"))
-            throw new InvalidDataException("请选择 PNG、JPG、BMP 或 GIF 图片");
+            throw new InvalidDataException(Strings.ConfigAvatarInvalidType);
         var info = new FileInfo(source);
         if (!info.Exists || info.Length > 5 * 1024 * 1024)
-            throw new InvalidDataException("头像文件不存在或超过 5 MB");
+            throw new InvalidDataException(Strings.ConfigAvatarMissingOrLarge);
         var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source)));
         Directory.CreateDirectory(avatarDirectory);
         var destination = Path.Combine(avatarDirectory, accountId + "-" + hash + extension);
@@ -223,7 +246,7 @@ public partial class AccountConfigWindow : Window
             draft.ForceProxy = ForceProxyCheck.IsChecked == true;
             var configuration = ProxyConfiguration.Parse(draft.Proxy);
             if (draft.ForceProxy && configuration == null)
-                throw new FormatException("启用代理绕过控制时必须填写代理，不能使用空地址");
+                throw new FormatException(Strings.ConfigProxyForceRequiresAddr);
             draft.Tags = TagsInput.Text.Split(',', '，').Select(t => LimitText(t.Trim(), 8))
                 .Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
@@ -240,7 +263,7 @@ public partial class AccountConfigWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException
             or InvalidOperationException or ArgumentException or InvalidDataException)
         {
-            TestStatus.Text = "未保存：" + ex.Message;
+            TestStatus.Text = Strings.ConfigNotSavedPrefix + ex.Message;
         }
         finally
         {
@@ -249,7 +272,7 @@ public partial class AccountConfigWindow : Window
                 try { File.Delete(createdAvatar); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    TestStatus.Text += "（未使用的头像文件暂时无法清理）";
+                    TestStatus.Text += Strings.ConfigAvatarCleanupWarn;
                 }
             }
         }
@@ -284,8 +307,8 @@ public partial class AccountConfigWindow : Window
             using var client = new HttpClient(handler) { Timeout = TestTimeout };
             using var response = await client.GetAsync(TestUri, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             TestStatus.Text = response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NoContent
-                ? $"已通过代理协议及 HTTPS 请求验证（{started.ElapsedMilliseconds} ms）"
-                : "目标返回 HTTP " + (int)response.StatusCode;
+                ? Strings.F(nameof(Strings.ConfigProxyOkMsFmt), started.ElapsedMilliseconds)
+                : Strings.F(nameof(Strings.ConfigProxyHttpStatusFmt), (int)response.StatusCode);
         }
         catch (OperationCanceledException)
         {
@@ -295,7 +318,7 @@ public partial class AccountConfigWindow : Window
         {
             // 不拼入原始地址，避免将用户输入的账密记入错误或日志。
             TestStatus.Text = ex is FormatException ? ex.Message
-                : "代理请求失败。请检查协议、账密、证书及目标可达性。";
+                : Strings.ConfigProxyReqFailed;
             Log.I("MuseProxy", "probe failed: " + ex.GetType().Name);
         }
         finally
@@ -325,7 +348,7 @@ public partial class AccountConfigWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (!lifetime.IsCancellationRequested) TestStatus.Text = "本机端口探测失败";
+            if (!lifetime.IsCancellationRequested) TestStatus.Text = Strings.ConfigProxyDetectFailed;
             Log.I("MuseProxy", "port probe failed: " + ex.GetType().Name);
         }
         finally

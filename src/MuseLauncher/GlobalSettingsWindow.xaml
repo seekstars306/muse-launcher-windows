@@ -51,6 +51,25 @@
             </DockPanel>
         </Border>
 
+        <!-- 界面语言 -->
+        <Border x:Name="CardLanguage" Background="#151A22" CornerRadius="10" Padding="14,11" Margin="0,0,0,10">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnLangSystem" Content="跟随系统" Style="{StaticResource SmallBtn}"
+                            Margin="0,0,6,0" Click="OnLangSystemClick"/>
+                    <Button x:Name="BtnLangZh" Content="简体中文" Style="{StaticResource SmallBtn}"
+                            Margin="0,0,6,0" Click="OnLangZhClick"/>
+                    <Button x:Name="BtnLangEn" Content="English" Style="{StaticResource SmallBtn}"
+                            Click="OnLangEnClick"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock x:Name="LblLanguage" Text="界面语言" Style="{StaticResource SectionTitle}"/>
+                    <TextBlock x:Name="SubLanguage" Text="当前：跟随系统"
+                               Foreground="#8A9099" FontSize="11.5" Margin="0,3,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <!-- 自动审批助手（分级） -->
         <Border x:Name="CardAutoApprove" Background="#151A22" CornerRadius="10" Padding="14,12" Margin="0,0,0,10">
             <StackPanel>

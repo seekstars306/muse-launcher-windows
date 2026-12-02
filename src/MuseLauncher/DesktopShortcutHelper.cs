@@ -47,7 +47,7 @@ public static class DesktopShortcutHelper
             scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut,
                 new object[] { Path.GetDirectoryName(exePath) ?? "" });
             scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut,
-                new object[] { $"Muse 登录器 · {account.Name}" });
+                new object[] { Strings.F(nameof(Strings.ShortcutDescFmt), account.Name) });
             if (File.Exists(iconPath))
                 scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { iconPath + ",0" });
             scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);

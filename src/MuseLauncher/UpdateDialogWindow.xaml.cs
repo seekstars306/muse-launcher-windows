@@ -27,12 +27,16 @@ public partial class UpdateDialogWindow : Window
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
         InitializeComponent();
+        Title = Strings.UpdateTitle;
+        BtnClose.Content = Strings.UpdateBtnLater;
+        BtnDownload.Content = Strings.UpdateBtnDownload;
+        BtnOpenWeb.Content = Strings.UpdateBtnOpenWeb;
         ApplyTheme(palette);
 
-        TitleLabel.Text = string.IsNullOrWhiteSpace(release.Title) ? $"发现新版本 {release.TagName}" : release.Title;
+        TitleLabel.Text = string.IsNullOrWhiteSpace(release.Title) ? Strings.F(nameof(Strings.UpdateTitleTagFmt), release.TagName) : release.Title;
         var sizeSuffix = release.AssetSizeBytes > 0 ? $" · {release.AssetSizeBytes / (1024.0 * 1024.0):F1} MB" : "";
-        VersionLabel.Text = $"当前版本：v{AppUpdateHelper.NormalizeVersion(currentVersion)}  →  最新版本：v{release.VersionName}{sizeSuffix}";
-        NotesText.Text = string.IsNullOrWhiteSpace(release.Notes) ? "包含体验优化与问题修复。" : release.Notes;
+        VersionLabel.Text = Strings.F(nameof(Strings.UpdateVersionLineFmt), AppUpdateHelper.NormalizeVersion(currentVersion), release.VersionName, sizeSuffix);
+        NotesText.Text = string.IsNullOrWhiteSpace(release.Notes) ? Strings.UpdateDefaultNotes : release.Notes;
         if (string.IsNullOrWhiteSpace(release.AssetUrl))
             BtnDownload.Visibility = Visibility.Collapsed;
 
@@ -73,10 +77,10 @@ public partial class UpdateDialogWindow : Window
 
         downloadCts = new CancellationTokenSource();
         BtnDownload.IsEnabled = false;
-        BtnClose.Content = "取消下载";
+        BtnClose.Content = Strings.UpdateBtnCancelDownload;
         ProgressPanel.Visibility = Visibility.Visible;
         DownloadProgress.IsIndeterminate = true;
-        StatusText.Text = "正在连接下载（自动复用账号代理）…";
+        StatusText.Text = Strings.UpdateConnecting;
 
         var progress = new Progress<(long Downloaded, long Total)>(p =>
         {
@@ -84,12 +88,12 @@ public partial class UpdateDialogWindow : Window
             {
                 DownloadProgress.IsIndeterminate = false;
                 DownloadProgress.Value = Math.Clamp(p.Downloaded * 100.0 / p.Total, 0, 100);
-                StatusText.Text = $"已下载 {p.Downloaded / (1024.0 * 1024.0):F1} MB / {p.Total / (1024.0 * 1024.0):F1} MB";
+                StatusText.Text = Strings.F(nameof(Strings.UpdateProgressRatioFmt), p.Downloaded / (1024.0 * 1024.0), p.Total / (1024.0 * 1024.0));
             }
             else
             {
                 DownloadProgress.IsIndeterminate = true;
-                StatusText.Text = $"已下载 {p.Downloaded / (1024.0 * 1024.0):F1} MB…";
+                StatusText.Text = Strings.F(nameof(Strings.UpdateProgressBytesFmt), p.Downloaded / (1024.0 * 1024.0));
             }
         });
 
@@ -99,22 +103,22 @@ public partial class UpdateDialogWindow : Window
             downloadedFilePath = path;
             DownloadProgress.IsIndeterminate = false;
             DownloadProgress.Value = 100;
-            StatusText.Text = $"下载完成：{path}（退出当前启动器后解压覆盖即可更新）";
-            BtnDownload.Content = "打开所在目录";
+            StatusText.Text = Strings.F(nameof(Strings.UpdateDoneFmt), path);
+            BtnDownload.Content = Strings.UpdateBtnOpenFolder;
             BtnDownload.IsEnabled = true;
-            BtnClose.Content = "关闭";
+            BtnClose.Content = Strings.BtnClose;
         }
         catch (OperationCanceledException)
         {
-            StatusText.Text = "已取消下载";
+            StatusText.Text = Strings.UpdateCancelled;
             BtnDownload.IsEnabled = true;
-            BtnClose.Content = "稍后";
+            BtnClose.Content = Strings.UpdateBtnLater;
         }
         catch (Exception ex)
         {
-            StatusText.Text = "下载失败：" + ex.Message;
+            StatusText.Text = Strings.UpdateFailedPrefix + ex.Message;
             BtnDownload.IsEnabled = true;
-            BtnClose.Content = "关闭";
+            BtnClose.Content = Strings.BtnClose;
         }
         finally
         {

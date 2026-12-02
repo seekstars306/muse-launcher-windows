@@ -215,7 +215,7 @@
                                 <DockPanel LastChildFill="False" Width="226">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock Text="全局设置" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="GlobalSettingsLabel" Text="全局设置" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock x:Name="GlobalSettingsBadge" FontSize="10.5" Foreground="#3D7FFF"

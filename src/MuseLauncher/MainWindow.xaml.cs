@@ -79,10 +79,12 @@ public partial class MainWindow : Window
         avatarDirectory = Path.Combine(appDir, "Avatars");
         store = new AccountsStore(new FileKeyValueStore(Path.Combine(appDir, "accounts.json")),
             id => Directory.Exists(ProfilePath(id)));
+        Strings.SetLanguage(store.GetLanguage());
         isDarkTheme = store.IsDarkTheme();
         autoApproveLevel = store.GetAutoApproveLevel();
         taskBoardEnabled = store.IsTaskBoardEnabled();
         palette = ThemePalette.For(isDarkTheme);
+        ApplyLanguage();
         ApplyThemeVisuals();
         UpdateGlobalSettingsBadge();
         RenderTaskBoard();
@@ -134,8 +136,8 @@ public partial class MainWindow : Window
     private void CheckStoreNotice()
     {
         var notice = store.TakeLoadNotice();
-        if (notice == "recovered") Toast("账号数据已从备份恢复，请核对配置");
-        else if (notice == "corrupt") Toast("已跳过损坏或重复的账号记录，请核对账号列表");
+        if (notice == "recovered") Toast(Strings.ToastStoreRecoveredFull);
+        else if (notice == "corrupt") Toast(Strings.ToastStoreCorruptFull);
     }
 
     public async void HandleLaunchCommands(string[] args)
@@ -163,7 +165,7 @@ public partial class MainWindow : Window
             if (command.HasFullscreen) SetFullscreen(command.Fullscreen);
 #endif
         }
-        catch (Exception ex) { ReportOperationFailure("启动参数执行失败", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastLaunchArgFailed, ex); }
     }
 
 #if DEBUG
@@ -180,9 +182,67 @@ public partial class MainWindow : Window
             }
             catch (Exception ex) { Log.I("MuseAuth", $"acct={account.Id} unavailable={ex.GetType().Name}"); }
         }
-        Toast("已输出 cookie 名与存储键，不含 cookie 值：" + Log.FilePath);
+        Toast(Strings.F(nameof(Strings.ToastCookieDumpFmt), Log.FilePath));
     }
 #endif
+
+    // ---------- 语言切换 ----------
+
+    private string SetLanguage(string languagePref)
+    {
+        var normalized = LanguageHelper.Normalize(languagePref);
+        if (closing) return store.GetLanguage();
+        try { store.SetLanguage(normalized); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastLanguageSaveFailed, ex); return store.GetLanguage(); }
+
+        Strings.SetLanguage(normalized);
+        ApplyLanguage();
+        UpdateGlobalSettingsBadge();
+        RenderAccounts();
+        RenderTaskBoard();
+        Toast(Strings.ToastLanguageChanged);
+        return normalized;
+    }
+
+    private void ApplyLanguage()
+    {
+        Title = Strings.AppName;
+        SidebarEdgeTrigger.ToolTip = Strings.CdShowSidebar;
+        BtnRailExpand.ToolTip = Strings.CdExpand;
+        BtnRailTasks.ToolTip = Strings.CdOpenTaskBoard;
+        BtnRailTheme.ToolTip = Strings.CdToggleTheme;
+        BtnFullscreen.ToolTip = Strings.CdFullscreen;
+        BtnRailAdd.ToolTip = Strings.CdAdd;
+
+        DrawerTitleText.Text = Strings.DrawerTitle;
+        BtnHideSidebar.ToolTip = Strings.CdHideSidebar;
+        BtnCollapse.ToolTip = Strings.CdCollapse;
+        BtnDrawerTheme.ToolTip = Strings.CdToggleTheme;
+        BtnTabAccounts.Content = Strings.TabAccounts;
+
+        BtnAddAccount.ToolTip = Strings.AddAccountSub;
+        AddCardTitle.Text = Strings.AddAccount;
+        BtnGlobalSettings.ToolTip = Strings.CdGlobalSettingsTooltip;
+        GlobalSettingsLabel.Text = Strings.GsTitle;
+        DrawerFootnoteText.Text = Strings.DrawerFootnoteShort;
+        DrawerEmpty.Text = Strings.SearchEmpty;
+
+        BtnClearAllTasks.Content = Strings.TaskBoardClearAll;
+        TaskBoardEmpty.Text = Strings.TaskBoardEmpty;
+
+        BtnReturnMuse.Content = Strings.NavReturnMuse;
+        BtnNavBack.Content = Strings.NavBack;
+        BtnOpenExternal.Content = Strings.NavOpenExternal;
+
+        EmptyTitleText.Text = Strings.EmptyTitle;
+        EmptySubText.Text = Strings.EmptySub;
+        BtnEmptyAdd.Content = Strings.EmptyAdd;
+        BtnEmptyImport.Content = Strings.EmptyImport;
+        SplashSubText.Text = Strings.SplashSub;
+        ErrorTitleText.Text = Strings.ErrorTitle;
+        ErrorHintText.Text = Strings.ErrorHint;
+        BtnRetry.Content = Strings.ErrorRetry;
+    }
 
     // ---------- 主题切换 ----------
 
@@ -191,7 +251,7 @@ public partial class MainWindow : Window
         if (closing) return;
         var next = !isDarkTheme;
         try { store.SetDarkTheme(next); }
-        catch (Exception ex) { ReportOperationFailure("未能保存主题设置", ex); return; }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastThemeSaveFailed, ex); return; }
 
         isDarkTheme = next;
         palette = ThemePalette.For(isDarkTheme);
@@ -199,7 +259,7 @@ public partial class MainWindow : Window
         RenderAccounts();
         foreach (var host in sessions.Snapshot().Values)
             _ = host.ApplyThemeAsync(isDarkTheme, syncDom: true);
-        Toast(isDarkTheme ? "已切换为夜间模式（网页已同步）" : "已切换为日间模式（网页已同步）");
+        Toast(isDarkTheme ? Strings.ToastThemeDark : Strings.ToastThemeLight);
     }
 
     private void ApplyThemeVisuals()
@@ -296,8 +356,8 @@ public partial class MainWindow : Window
     {
         if (GlobalSettingsBadge == null) return;
         var parts = new List<string>();
-        if (autoApproveLevel > AutoApproveHelper.LevelOff) parts.Add($"审批 L{autoApproveLevel}");
-        if (taskBoardEnabled) parts.Add("任务板");
+        if (autoApproveLevel > AutoApproveHelper.LevelOff) parts.Add(Strings.F(nameof(Strings.GsBadgeApproveFmt), autoApproveLevel));
+        if (taskBoardEnabled) parts.Add(Strings.GsBadgeTask);
         if (parts.Count > 0)
         {
             GlobalSettingsBadge.Text = string.Join(" · ", parts);
@@ -314,7 +374,7 @@ public partial class MainWindow : Window
         if (closing) return taskBoardEnabled;
         var next = !taskBoardEnabled;
         try { store.SetTaskBoardEnabled(next); }
-        catch (Exception ex) { ReportOperationFailure("未能保存主任务面板设置", ex); return taskBoardEnabled; }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastTaskBoardSaveFailed, ex); return taskBoardEnabled; }
 
         taskBoardEnabled = next;
         if (!next)
@@ -327,7 +387,7 @@ public partial class MainWindow : Window
 
         UpdateGlobalSettingsBadge();
         RenderTaskBoard();
-        Toast(taskBoardEnabled ? "已开启主任务面板（侧栏可查看跨账号任务简报）" : "已关闭主任务面板");
+        Toast(taskBoardEnabled ? Strings.ToastTaskBoardOn : Strings.ToastTaskBoardOff);
         return taskBoardEnabled;
     }
 
@@ -401,7 +461,7 @@ public partial class MainWindow : Window
             RailTaskBadge.Visibility = Visibility.Collapsed;
         }
 
-        BtnTabTasks.Content = snap.TotalCount > 0 ? $"任务 ({snap.TotalCount})" : "任务";
+        BtnTabTasks.Content = snap.TotalCount > 0 ? Strings.F(nameof(Strings.TabTasksCountFmt), snap.TotalCount) : Strings.TabTasks;
         BtnTabAccounts.Background = !showingTaskTab ? palette.Accent : palette.ButtonBg;
         BtnTabAccounts.Foreground = !showingTaskTab ? Brushes.White : palette.SecondaryText;
         BtnTabTasks.Background = showingTaskTab ? palette.Accent : palette.ButtonBg;
@@ -410,7 +470,7 @@ public partial class MainWindow : Window
         AccountListArea.Visibility = showingTaskTab ? Visibility.Collapsed : Visibility.Visible;
         TaskBoardPanel.Visibility = showingTaskTab ? Visibility.Visible : Visibility.Collapsed;
 
-        TaskBoardSummary.Text = $"进行中 {snap.ActiveCount} · 已完成 {snap.CompletedCount}";
+        TaskBoardSummary.Text = Strings.F(nameof(Strings.TaskBoardSummaryFmt), snap.ActiveCount, snap.CompletedCount);
         BtnClearAllTasks.IsEnabled = snap.TotalCount > 0;
         TaskBoardEmpty.Visibility = snap.TotalCount == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -430,12 +490,12 @@ public partial class MainWindow : Window
 
         if (activeGroup.Count > 0)
         {
-            TaskList.Children.Add(MakeTaskSectionHeader($"进行中 ({activeGroup.Count})"));
+            TaskList.Children.Add(MakeTaskSectionHeader(Strings.F(nameof(Strings.TaskSectionInProgressFmt), activeGroup.Count)));
             foreach (var item in activeGroup) TaskList.Children.Add(MakeTaskCard(item));
         }
         if (doneGroup.Count > 0)
         {
-            TaskList.Children.Add(MakeTaskSectionHeader($"已完成 ({doneGroup.Count})"));
+            TaskList.Children.Add(MakeTaskSectionHeader(Strings.F(nameof(Strings.TaskSectionCompletedFmt), doneGroup.Count)));
             foreach (var item in doneGroup) TaskList.Children.Add(MakeTaskCard(item));
         }
     }
@@ -452,7 +512,7 @@ public partial class MainWindow : Window
     private FrameworkElement MakeTaskCard(TaskBrief brief)
     {
         var account = store.FindById(brief.AccountId);
-        var accountName = account?.Name ?? $"账号 {brief.AccountId}";
+        var accountName = account?.Name ?? Strings.F(nameof(Strings.TaskAccountFallbackFmt), brief.AccountId);
 
         var card = new Border
         {
@@ -465,7 +525,7 @@ public partial class MainWindow : Window
             Padding = new Thickness(9, 8, 9, 8),
             Margin = new Thickness(0, 0, 0, 6),
             Cursor = Cursors.Hand,
-            ToolTip = "点击跳转到该会话并移除此简报",
+            ToolTip = Strings.TaskCardTooltip,
         };
 
         var root = new StackPanel();
@@ -481,7 +541,7 @@ public partial class MainWindow : Window
             Foreground = palette.MutedText,
             Background = palette.ButtonBg,
             Template = (ControlTemplate)Resources["PillTemplate"],
-            ToolTip = "仅移除此任务简报",
+            ToolTip = Strings.TaskRemoveTooltip,
             Margin = new Thickness(4, 0, 0, 0),
         };
         DockPanel.SetDock(removeBtn, Dock.Right);
@@ -495,9 +555,9 @@ public partial class MainWindow : Window
 
         var (pillText, pillBrush) = brief.State switch
         {
-            TaskBriefState.NeedsReview => ("待审核", ReviewPillBrush),
-            TaskBriefState.Running => (brief.Evicted ? "已休眠" : "进行中", brief.Evicted ? EvictedPillBrush : RunningPillBrush),
-            _ => ("已完成", DonePillBrush),
+            TaskBriefState.NeedsReview => (Strings.TaskStatusReview, ReviewPillBrush),
+            TaskBriefState.Running => (brief.Evicted ? Strings.TaskStatusEvicted : Strings.TaskStatusRunning, brief.Evicted ? EvictedPillBrush : RunningPillBrush),
+            _ => (Strings.TaskStatusCompleted, DonePillBrush),
         };
         var pill = new Border
         {
@@ -529,7 +589,7 @@ public partial class MainWindow : Window
         root.Children.Add(header);
         root.Children.Add(new TextBlock
         {
-            Text = string.IsNullOrEmpty(brief.Title) ? "新对话任务" : brief.Title,
+            Text = string.IsNullOrEmpty(brief.Title) ? Strings.TaskDefaultTitleNew : Strings.LocalizeTaskText(brief.Title),
             Foreground = palette.Foreground,
             FontSize = 12.5,
             FontWeight = FontWeights.Bold,
@@ -540,7 +600,7 @@ public partial class MainWindow : Window
         {
             root.Children.Add(new TextBlock
             {
-                Text = brief.Summary,
+                Text = Strings.LocalizeTaskText(brief.Summary),
                 Foreground = palette.MutedText,
                 FontSize = 11,
                 Margin = new Thickness(0, 2, 0, 0),
@@ -582,23 +642,23 @@ public partial class MainWindow : Window
         if (autoApproveLevel == AutoApproveHelper.LevelOff && nextLevel > AutoApproveHelper.LevelOff)
         {
             var confirm = MessageBox.Show(
-                $"即将开启自动审批（L{nextLevel} · {AutoApproveHelper.LevelShortName(nextLevel)}）。\n\n程序会在 muse.ai 页面自动点击「始终允许 / 允许 / 审核」等审批按钮（拒绝族与历史记录不会被点击）。可随时在全局设置中降级或关闭。\n\n确认开启？",
-                "开启自动审批助手",
+                Strings.F(nameof(Strings.GsAutoApproveConfirmMsgFmt), nextLevel, Strings.AutoApproveLevelShortName(nextLevel)),
+                Strings.GsAutoApproveConfirmTitle,
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
                 MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return autoApproveLevel;
         }
         try { store.SetAutoApproveLevel(nextLevel); }
-        catch (Exception ex) { ReportOperationFailure("未能保存自动审批设置", ex); return autoApproveLevel; }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastAutoApproveSaveFailed, ex); return autoApproveLevel; }
 
         autoApproveLevel = nextLevel;
         UpdateGlobalSettingsBadge();
         foreach (var host in sessions.Snapshot().Values)
             _ = host.ApplyAutoApproveLevelAsync(autoApproveLevel);
         Toast(autoApproveLevel == AutoApproveHelper.LevelOff
-            ? "已关闭自动审批助手"
-            : $"自动审批已切换为 L{autoApproveLevel} · {AutoApproveHelper.LevelShortName(autoApproveLevel)}");
+            ? Strings.ToastAutoApproveOff
+            : Strings.F(nameof(Strings.ToastAutoApproveSetFmt), autoApproveLevel, Strings.AutoApproveLevelShortName(autoApproveLevel)));
         return autoApproveLevel;
     }
 
@@ -609,12 +669,14 @@ public partial class MainWindow : Window
             && AppUpdateHelper.IsNewerVersion(latestRelease.VersionName, UpdateService.CurrentVersion);
         var dialog = new GlobalSettingsWindow(
             isDarkTheme,
+            store.GetLanguage(),
             autoApproveLevel,
             taskBoardEnabled,
             store.GetDownloadDirectory(),
             UpdateService.CurrentVersion,
             hasUpdate,
             toggleTheme: () => { OnToggleThemeClick(this, new RoutedEventArgs()); return isDarkTheme; },
+            setLanguage: SetLanguage,
             setAutoApproveLevel: SetAutoApproveLevel,
             toggleTaskBoard: ToggleTaskBoard,
             pickDownloadDir: PickDownloadDirectory,
@@ -631,7 +693,7 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "选择 Muse 全局默认下载目录",
+            Title = Strings.DialogPickDownloadTitle,
         };
         var current = store.GetDownloadDirectory();
         if (!string.IsNullOrEmpty(current) && Directory.Exists(current))
@@ -643,12 +705,12 @@ public partial class MainWindow : Window
             store.SetDownloadDirectory(dialog.FolderName);
             foreach (var host in sessions.Snapshot().Values)
                 host.ApplyDownloadDirectory(dialog.FolderName);
-            Toast("下载目录已设为：" + dialog.FolderName);
+            Toast(Strings.F(nameof(Strings.ToastDownloadDirSetFmt), dialog.FolderName));
             return dialog.FolderName;
         }
         catch (Exception ex)
         {
-            ReportOperationFailure("未能保存下载目录", ex);
+            ReportOperationFailure(Strings.ToastDownloadDirSaveFailed, ex);
             return current;
         }
     }
@@ -659,12 +721,12 @@ public partial class MainWindow : Window
         try
         {
             store.SetDownloadDirectory("");
-            Toast("已恢复系统默认下载目录（新建或重建会话后生效）");
+            Toast(Strings.ToastDownloadDirReset);
             return "";
         }
         catch (Exception ex)
         {
-            ReportOperationFailure("未能重置下载目录", ex);
+            ReportOperationFailure(Strings.ToastDownloadDirResetFailed, ex);
             return store.GetDownloadDirectory();
         }
     }
@@ -708,7 +770,7 @@ public partial class MainWindow : Window
             return;
         }
         checkingUpdate = true;
-        Toast("正在检查更新（自动复用账号代理）…");
+        Toast(Strings.ToastUpdateChecking);
         try
         {
             var release = await UpdateService.FetchLatestReleaseAsync(GetActiveAccountProxy(), lifetime.Token);
@@ -716,7 +778,7 @@ public partial class MainWindow : Window
             try { store.SetLastUpdateCheckAt(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); } catch { }
             if (release == null)
             {
-                Toast("未能获取版本信息，请检查网络或代理");
+                Toast(Strings.ToastUpdateFetchFailed);
                 return;
             }
             if (AppUpdateHelper.IsNewerVersion(release.VersionName, UpdateService.CurrentVersion))
@@ -730,14 +792,14 @@ public partial class MainWindow : Window
             {
                 RailUpdateDot.Visibility = Visibility.Collapsed;
                 DrawerUpdateDot.Visibility = Visibility.Collapsed;
-                Toast($"当前已是最新版本（v{UpdateService.CurrentVersion}）");
+                Toast(Strings.F(nameof(Strings.ToastUpdateLatestFmt), UpdateService.CurrentVersion));
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             Log.I("Update", "manual check failed: " + ex.GetType().Name);
-            Toast("检查更新失败，请检查网络连接或代理配置");
+            Toast(Strings.ToastUpdateCheckFailed);
         }
         finally { checkingUpdate = false; }
     }
@@ -782,7 +844,7 @@ public partial class MainWindow : Window
     {
         if (fullscreen == value || closing) return;
         try { store.SetFullscreen(value); ApplyFullscreen(value); }
-        catch (Exception ex) { ReportOperationFailure("未能保存全屏设置", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastFullscreenSaveFailed, ex); }
     }
 
     private void ApplyFullscreen(bool value)
@@ -855,11 +917,11 @@ public partial class MainWindow : Window
                 {
                     var imported = PendingCredentials.Read(configuration.ProfileDirectory!);
                     var restored = await host.RestoreMuseCookiesAsync(imported.Cookies);
-                    if (!restored) Toast("导入账号的登录 Cookie 已失效，请重新登录");
+                    if (!restored) Toast(Strings.ToastImportedCookieExpired);
                 }
                 catch (Exception)
                 {
-                    Toast("导入账号的登录态未能恢复，请重新登录");
+                    Toast(Strings.ToastImportedCookieFailed);
                 }
             }
             // 被取消的 host 会销毁；保留 pending，供下次激活恢复 session Cookie。
@@ -922,14 +984,14 @@ public partial class MainWindow : Window
     {
         if (sessions.Current is not { IsDisposed: false } host) return;
         try { host.Navigate(startUrl); }
-        catch (Exception ex) { ReportOperationFailure("返回 Muse 失败", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastReturnMuseFailed, ex); }
     }
 
     private void OnNavBackClick(object sender, RoutedEventArgs e)
     {
         if (sessions.Current is not { CanGoBack: true } host) return;
         try { host.GoBack(); }
-        catch (Exception ex) { ReportOperationFailure("无法返回上一页", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastNavBackFailed, ex); }
     }
 
     private void OnOpenExternalClick(object sender, RoutedEventArgs e)
@@ -978,21 +1040,21 @@ public partial class MainWindow : Window
             recoveryAttempts[host.AccountId] = attempts;
             if (attempts > 2)
             {
-                viewState.SetError(host.AccountId, version, "浏览器连续退出，请检查环境后点击重试");
+                viewState.SetError(host.AccountId, version, Strings.ToastBrowserExitLoop);
                 RefreshVisibleState();
                 return;
             }
-            Toast("浏览器异常，正在重建该账号环境");
+            Toast(Strings.ToastBrowserRebuilding);
             await SwitchTo(host.AccountId, animate: true);
         }
         catch (Exception ex)
         {
             if (viewState.Matches(host.AccountId, version))
             {
-                viewState.SetError(host.AccountId, version, "环境释放失败，请稍后重试或重新打开启动器");
+                viewState.SetError(host.AccountId, version, Strings.ToastBrowserReleaseFailed);
                 RefreshVisibleState();
             }
-            ReportOperationFailure("浏览器恢复失败", ex);
+            ReportOperationFailure(Strings.ToastBrowserRecoverFailed, ex);
         }
     }
 
@@ -1002,7 +1064,7 @@ public partial class MainWindow : Window
         var account = store.FindById(id);
         if (account == null) return;
         try { store.SetCurrent(id); }
-        catch (Exception ex) { ReportOperationFailure("未能保存当前账号", ex); return; }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastCurrentSaveFailed, ex); return; }
 
         transition?.Cancel();
         transition?.Dispose();
@@ -1023,7 +1085,7 @@ public partial class MainWindow : Window
             if (!viewState.Matches(id, version) || closing || credentialTransferBusy) return;
             if (host == null)
             {
-                viewState.SetError(id, version, "环境创建已取消或超时，请重试");
+                viewState.SetError(id, version, Strings.ToastHostCreateTimeout);
                 RefreshVisibleState();
                 return;
             }
@@ -1031,7 +1093,7 @@ public partial class MainWindow : Window
             try { PendingCredentials.Delete(ProfilePath(id)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                viewState.SetError(id, version, "待恢复凭证文件无法清理，请检查账号目录权限后重试");
+                viewState.SetError(id, version, Strings.ToastPendingCredCleanupFailed);
                 RefreshVisibleState();
                 return;
             }
@@ -1053,7 +1115,7 @@ public partial class MainWindow : Window
             if (viewState.Matches(id, version))
             {
                 viewState.SetError(id, version, ex is FormatException ? ex.Message
-                    : "创建浏览器环境失败。请检查代理或等待旧浏览器退出后重试。");
+                    : Strings.ToastHostCreateFailed);
                 RefreshVisibleState();
             }
             Log.I("MuseWebview", $"creation failed id={id} type={ex.GetType().Name}");
@@ -1068,7 +1130,7 @@ public partial class MainWindow : Window
             await Task.Delay(TimeSpan.FromMilliseconds(milliseconds), token);
             if (!viewState.Matches(id, version)) return;
             if (!viewState.HasHost)
-                viewState.SetError(id, version, "正在等待浏览器初始化，完成后将自动显示；也可以稍后重试");
+                viewState.SetError(id, version, Strings.ToastHostInitWaiting);
             else viewState.HideSplash(id, version);
             RefreshVisibleState();
         }
@@ -1086,7 +1148,7 @@ public partial class MainWindow : Window
             await SwitchTo(account.Id, animate: true);
             Toast(string.Format(Strings.ToastCreatedFmt, account.Name));
         }
-        catch (Exception ex) { ReportOperationFailure("未能创建账号", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastAccountCreateFailed, ex); }
     }
 
     private void CommitRename(long id, TextBox input)
@@ -1096,7 +1158,7 @@ public partial class MainWindow : Window
         editId = -1;
         if (string.IsNullOrEmpty(name)) { RenderAccounts(); return; }
         try { store.Rename(id, LimitText(name, 16)); }
-        catch (Exception ex) { ReportOperationFailure("名称未保存", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastRenameFailed, ex); }
         RenderAccounts();
     }
 
@@ -1130,9 +1192,9 @@ public partial class MainWindow : Window
             RenderAccounts();
             RenderTaskBoard();
             var removed = await DeleteProfileDirectoryAsync(ProfilePath(id));
-            Toast(removed ? Strings.ToastDeleted : "账号已移除，但旧目录仍被占用；已保留，不会用于新账号");
+            Toast(removed ? Strings.ToastDeleted : Strings.ToastDeleteDirBusy);
         }
-        catch (Exception ex) { ReportOperationFailure("删除未完成，账号数据已保留", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastDeleteIncomplete, ex); }
         finally { changingAccounts.Remove(id); }
         if (!closing && store.GetCurrentId() > 0) await SwitchTo(store.GetCurrentId(), animate: true);
         else if (!closing) { viewState.Clear(); RefreshVisibleState(); }
@@ -1218,7 +1280,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.I("MuseWebview", "close failed: " + ex.GetType().Name);
-            MessageBox.Show("部分浏览器未在超时内退出，账号目录未删除。下次启动会检查目录占用。", Strings.AppName);
+            MessageBox.Show(Strings.ToastShutdownDirBusy, Strings.AppName);
         }
         finally
         {
@@ -1231,7 +1293,7 @@ public partial class MainWindow : Window
     private void ReportOperationFailure(string operation, Exception exception)
     {
         Log.I("App", operation + ": " + exception.GetType().Name);
-        if (!closing) Toast(operation + "。请检查磁盘权限、剩余空间或浏览器占用情况。");
+        if (!closing) Toast(operation + Strings.ToastDiskHintSuffix);
     }
 
     // ---------- 账号列表 ----------
@@ -1484,7 +1546,7 @@ public partial class MainWindow : Window
             if (!window.Saved || !window.ProxyChanged) return;
             await ApplySavedConfigurationAsync(id);
         }
-        catch (Exception ex) { ReportOperationFailure("配置或环境重建失败，请重试", ex); }
+        catch (Exception ex) { ReportOperationFailure(Strings.ToastConfigRebuildFailed, ex); }
     }
 
     internal async Task ApplySavedConfigurationAsync(long id)
@@ -1576,7 +1638,7 @@ public partial class MainWindow : Window
             && sessions.Current is { CanGoBack: true } host)
         {
             try { host.GoBack(); e.Handled = true; }
-            catch (Exception ex) { ReportOperationFailure("无法返回上一页", ex); }
+            catch (Exception ex) { ReportOperationFailure(Strings.ToastNavBackFailed, ex); }
         }
     }
 }

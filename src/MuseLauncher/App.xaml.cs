@@ -23,10 +23,11 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Strings.SetLanguage(LanguageHelper.System);
         try
         {
             var identity = WindowsIdentity.GetCurrent().User?.Value
-                ?? throw new InvalidOperationException("无法识别当前 Windows 用户");
+                ?? throw new InvalidOperationException(Strings.AppNoUser);
             var suffix = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..24];
             pipeName = "MuseLauncher.Args." + suffix + "." + Process.GetCurrentProcess().SessionId;
             singleInstanceMutex = new Mutex(false, "Local\\MuseLauncher." + suffix);
@@ -35,7 +36,7 @@ public partial class App : Application
             if (!ownsMutex)
             {
                 if (!TryForwardArgs(e.Args))
-                    MessageBox.Show("已有启动器正在运行，但未能连接。请关闭原窗口后重试。", Strings.AppName);
+                    MessageBox.Show(Strings.AppAlreadyRunning, Strings.AppName);
                 Shutdown(0);
                 return;
             }
@@ -57,7 +58,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.I("App", "startup failed: " + ex.GetType().Name);
-            MessageBox.Show("启动失败，未创建或覆盖账号数据：\n" + ex.Message, Strings.AppName,
+            MessageBox.Show(Strings.AppStartupFailedPrefix + ex.Message, Strings.AppName,
                 MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
