@@ -135,6 +135,19 @@
                         </Border>
                     </Grid>
 
+                    <Grid x:Name="RailSharedGrid" DockPanel.Dock="Top" Margin="8,4,8,0" Visibility="Collapsed">
+                        <Button x:Name="BtnRailShared" Style="{StaticResource IconButton}"
+                                ToolTip="打开本地共享区" Click="OnRailSharedClick">
+                            <TextBlock x:Name="IconRailShared" Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#AEB4BD"/>
+                        </Button>
+                        <Border x:Name="RailSharedBadge" Background="#22A849" CornerRadius="8" MinWidth="16" Height="16"
+                                Padding="4,0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,2,0"
+                                Visibility="Collapsed" IsHitTestVisible="False">
+                            <TextBlock x:Name="RailSharedCount" Text="0" FontSize="10" FontWeight="Bold" Foreground="White"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,8">
                         <Button x:Name="BtnRailTheme" Style="{StaticResource IconButton}"
                                 ToolTip="切换日间 / 夜间模式" Click="OnToggleThemeClick">
@@ -177,35 +190,54 @@
                         </Button>
                     </DockPanel>
 
-                    <!-- 账号 / 主任务面板 Tab 切换条（开启主任务面板时显示） -->
-                    <UniformGrid x:Name="DrawerTabBar" DockPanel.Dock="Top" Columns="2" Margin="12,8,12,0" Visibility="Collapsed">
-                        <Button x:Name="BtnTabAccounts" Content="账号" Template="{StaticResource PillTemplate}"
-                                Background="#3D7FFF" Foreground="White" FontSize="12" FontWeight="Bold"
-                                Padding="8,6" Margin="0,0,3,0" Cursor="Hand" Click="OnTabAccountsClick"/>
-                        <Button x:Name="BtnTabTasks" Content="任务" Template="{StaticResource PillTemplate}"
-                                Background="#1E2127" Foreground="#AEB4BD" FontSize="12" FontWeight="Bold"
-                                Padding="8,6" Margin="3,0,0,0" Cursor="Hand" Click="OnTabTasksClick"/>
-                    </UniformGrid>
+                    <!-- 账号 / 主任务 / 共享区 Tab 切换条 -->
+                    <Grid x:Name="DrawerTabBar" DockPanel.Dock="Top" Margin="12,8,12,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="ColTabAccounts" Width="*"/>
+                            <ColumnDefinition x:Name="ColTabTasks" Width="*"/>
+                            <ColumnDefinition x:Name="ColTabShared" Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="BtnTabAccounts" Grid.Column="0" Content="账号" Template="{StaticResource PillTemplate}"
+                                Background="#3D7FFF" Foreground="White" FontSize="11.5" FontWeight="Bold"
+                                Padding="6,6" Margin="0,0,3,0" Cursor="Hand" Click="OnTabAccountsClick"/>
+                        <Button x:Name="BtnTabTasks" Grid.Column="1" Content="任务" Template="{StaticResource PillTemplate}"
+                                Background="#1E2127" Foreground="#AEB4BD" FontSize="11.5" FontWeight="Bold"
+                                Padding="6,6" Margin="2,0,2,0" Cursor="Hand" Click="OnTabTasksClick"/>
+                        <Button x:Name="BtnTabShared" Grid.Column="2" Content="共享区" Template="{StaticResource PillTemplate}"
+                                Background="#1E2127" Foreground="#AEB4BD" FontSize="11.5" FontWeight="Bold"
+                                Padding="6,6" Margin="3,0,0,0" Cursor="Hand" Click="OnTabSharedClick"/>
+                    </Grid>
 
                     <!-- 底部固定功能区：仅保留「添加账号」与「全局设置」入口，给账号列表留出最大空间 -->
                     <Border x:Name="DrawerBottomDock" DockPanel.Dock="Bottom"
                             BorderBrush="#23262D" BorderThickness="0,1,0,0" Padding="12,10,12,10">
                         <StackPanel>
-                            <!-- 紧凑单行添加账号按钮 -->
-                            <Border x:Name="BtnAddAccount" Background="#151A22"
-                                    CornerRadius="10" Margin="0,0,0,7" Padding="10,8" Cursor="Hand"
-                                    MouseLeftButtonUp="OnAddAccountClick" ToolTip="新开一个独立无痕的 muse.ai 页面">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Border x:Name="AddCardIconBg" Width="22" Height="22" CornerRadius="11"
-                                            Background="#0F1114">
-                                        <TextBlock x:Name="AddCardPlus" Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
-                                                   Foreground="#3D7FFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                    <TextBlock x:Name="AddCardTitle" Text="添加 Muse 账号" Foreground="#E9EBEE"
-                                               FontSize="13" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                    <TextBlock x:Name="AddCardSub" Visibility="Collapsed"/>
-                                </StackPanel>
-                            </Border>
+                            <!-- 紧凑双按钮行：添加账号 + 合并账号 -->
+                            <Grid Margin="0,0,0,7">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.35*"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="BtnAddAccount" Grid.Column="0" Background="#151A22"
+                                        CornerRadius="10" Padding="8,8" Cursor="Hand"
+                                        MouseLeftButtonUp="OnAddAccountClick" ToolTip="新开一个独立无痕的 muse.ai 页面">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border x:Name="AddCardIconBg" Width="20" Height="20" CornerRadius="10"
+                                                Background="#0F1114">
+                                            <TextBlock x:Name="AddCardPlus" Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                       Foreground="#3D7FFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <TextBlock x:Name="AddCardTitle" Text="添加 Muse 账号" Foreground="#E9EBEE"
+                                                   FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                        <TextBlock x:Name="AddCardSub" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="BtnMergeAccounts" Grid.Column="2" Content="合并账号"
+                                        Template="{StaticResource PillTemplate}" Background="#151A22" Foreground="#3D7FFF"
+                                        FontSize="11.5" FontWeight="Bold" Padding="6,8" Cursor="Hand"
+                                        Click="OnCreateMergedPoolClick"/>
+                            </Grid>
 
                             <!-- 全局设置统一入口（收纳外观主题、自动审批分级、主任务面板、下载目录、凭证迁移与在线更新） -->
                             <Button x:Name="BtnGlobalSettings" Template="{StaticResource PillTemplate}"
@@ -287,21 +319,206 @@
                                 <StackPanel x:Name="TaskList" Margin="10,0,10,10"/>
                             </ScrollViewer>
                         </DockPanel>
+
+                        <!-- 本地共享区 & 多账号联合工作流面板 -->
+                        <DockPanel x:Name="SharedSpacePanel" LastChildFill="True" Visibility="Collapsed">
+                            <!-- 顶部项目选择、锁定账号与子视图切换 -->
+                            <StackPanel DockPanel.Dock="Top" Margin="10,8,10,4">
+                                <ComboBox x:Name="SharedWorkspaceCombo" Height="30" FontSize="12"
+                                          SelectionChanged="OnSharedWorkspaceSelectionChanged"/>
+
+                                <!-- 只读锁定账号提示栏（创建后不可修改） -->
+                                <Border x:Name="SharedBoundBanner" Background="#151A22" BorderBrush="#23262D" BorderThickness="1"
+                                        CornerRadius="7" Padding="7,5" Margin="0,5,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="SharedBoundAccountsText" Foreground="#AEB4BD" FontSize="10.5"
+                                               TextWrapping="Wrap"/>
+                                </Border>
+
+                                <!-- 当前账号不在绑定集合中的拦截警示 -->
+                                <Border x:Name="SharedUnboundWarning" Background="#2B1F0E" BorderBrush="#D97706" BorderThickness="1"
+                                        CornerRadius="7" Padding="7,5" Margin="0,5,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="SharedUnboundWarningText" Foreground="#FBBF24" FontSize="10.5"
+                                               TextWrapping="Wrap"/>
+                                </Border>
+
+                                <UniformGrid Columns="4" Margin="0,6,0,0">
+                                    <Button x:Name="BtnSharedNewWs" Content="新建" Template="{StaticResource PillTemplate}"
+                                            Background="#1E2127" Foreground="#E9EBEE" FontSize="11" Padding="4,5" Margin="0,0,3,0"
+                                            Cursor="Hand" Click="OnSharedNewWorkspaceClick"/>
+                                    <Button x:Name="BtnSharedImportWs" Content="导入" Template="{StaticResource PillTemplate}"
+                                            Background="#1E2127" Foreground="#E9EBEE" FontSize="11" Padding="4,5" Margin="1,0,2,0"
+                                            Cursor="Hand" Click="OnSharedImportClick"/>
+                                    <Button x:Name="BtnSharedExportWs" Content="导出" Template="{StaticResource PillTemplate}"
+                                            Background="#1E2127" Foreground="#E9EBEE" FontSize="11" Padding="4,5" Margin="2,0,1,0"
+                                            Cursor="Hand" Click="OnSharedExportClick"/>
+                                    <Button x:Name="BtnSharedDeleteWs" Content="删除" Template="{StaticResource PillTemplate}"
+                                            Background="#2A1517" Foreground="#F87171" FontSize="11" Padding="4,5" Margin="3,0,0,0"
+                                            Cursor="Hand" Click="OnSharedDeleteWorkspaceClick"/>
+                                </UniformGrid>
+
+                                <!-- 子视图切换：工作流 (DAG) vs 共享文件 -->
+                                <UniformGrid x:Name="SharedSubTabBar" Columns="2" Margin="0,6,0,0" Visibility="Collapsed">
+                                    <Button x:Name="BtnSharedSubWorkflow" Content="工作流" Template="{StaticResource PillTemplate}"
+                                            Background="#3D7FFF" Foreground="White" FontSize="11.5" FontWeight="Bold"
+                                            Padding="6,5" Margin="0,0,3,0" Cursor="Hand" Click="OnSharedSubWorkflowClick"/>
+                                    <Button x:Name="BtnSharedSubFiles" Content="共享文件" Template="{StaticResource PillTemplate}"
+                                            Background="#1E2127" Foreground="#AEB4BD" FontSize="11.5" FontWeight="Bold"
+                                            Padding="6,5" Margin="3,0,0,0" Cursor="Hand" Click="OnSharedSubFilesClick"/>
+                                </UniformGrid>
+                            </StackPanel>
+
+                            <Grid>
+                                <!-- 子视图 A：多账号联合工作流（DAG） -->
+                                <DockPanel x:Name="SharedWorkflowView" LastChildFill="True" Visibility="Collapsed">
+                                    <StackPanel DockPanel.Dock="Top" Margin="10,4,10,4">
+                                        <UniformGrid Columns="3" Margin="0,0,0,5">
+                                            <Button x:Name="BtnWfSetup" Content="设目标" Template="{StaticResource PillTemplate}"
+                                                    Background="#151A22" Foreground="#E9EBEE" FontSize="11" FontWeight="SemiBold"
+                                                    Padding="4,5" Margin="0,0,3,0" Cursor="Hand" Click="OnWfSetupClick"/>
+                                            <Button x:Name="BtnWfImportDag" Content="导入DAG" Template="{StaticResource PillTemplate}"
+                                                    Background="#151A22" Foreground="#E9EBEE" FontSize="11" FontWeight="SemiBold"
+                                                    Padding="4,5" Margin="1,0,2,0" Cursor="Hand" Click="OnWfImportDagClick"/>
+                                            <Button x:Name="BtnWfAutoSend" Content="自动发送：关" Template="{StaticResource PillTemplate}"
+                                                    Background="#1E2127" Foreground="#AEB4BD" FontSize="10.5"
+                                                    Padding="4,5" Margin="3,0,0,0" Cursor="Hand" Click="OnWfToggleAutoSendClick"/>
+                                        </UniformGrid>
+
+                                        <Border x:Name="WorkflowGoalCard" Background="#151A22" BorderBrush="#23262D" BorderThickness="1"
+                                                CornerRadius="8" Padding="8,7" Margin="0,0,0,5" Visibility="Collapsed">
+                                            <StackPanel>
+                                                <TextBlock x:Name="WorkflowGoalText" Foreground="#E9EBEE" FontSize="11.5" FontWeight="SemiBold"
+                                                           TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="WorkflowPlannerText" Foreground="#8A9099" FontSize="10.5" Margin="0,3,0,0"/>
+                                                <Button x:Name="BtnWfDispatchPlanner" Content="派发 Planner 编译 DAG" Template="{StaticResource PillTemplate}"
+                                                        Background="#3D7FFF" Foreground="White" FontSize="11.5" FontWeight="Bold"
+                                                        Padding="8,5" Margin="0,6,0,0" Cursor="Hand" Click="OnWfDispatchPlannerClick"/>
+                                                <Button x:Name="BtnWfDispatchReplan" Content="派发 Planner 子图热修补" Template="{StaticResource PillTemplate}"
+                                                        Background="#D97706" Foreground="White" FontSize="11.5" FontWeight="Bold"
+                                                        Padding="8,5" Margin="0,6,0,0" Cursor="Hand" Visibility="Collapsed" Click="OnWfDispatchReplanClick"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <TextBlock x:Name="WorkflowStatusText" Foreground="#8A9099" FontSize="10.5" Margin="2,0,2,2"
+                                                   Visibility="Collapsed"/>
+                                    </StackPanel>
+
+                                    <Grid>
+                                        <TextBlock x:Name="WorkflowEmptyText"
+                                                   Foreground="#8A9099" FontSize="11.5" LineHeight="19" TextAlignment="Center"
+                                                   Margin="16,20,16,0" TextWrapping="Wrap" VerticalAlignment="Top"/>
+
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                            <StackPanel x:Name="WorkflowNodeList" Margin="10,2,10,8"/>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </DockPanel>
+
+                                <!-- 子视图 B：共享文件与附件投喂 -->
+                                <DockPanel x:Name="SharedFilesView" LastChildFill="True">
+                                    <StackPanel DockPanel.Dock="Top" Margin="10,4,10,4">
+                                        <UniformGrid Columns="2" Margin="0,0,0,0">
+                                            <Button x:Name="BtnSharedAddClipboard" Content="存剪贴板" Template="{StaticResource PillTemplate}"
+                                                    Background="#151A22" Foreground="#E9EBEE" FontSize="11.5" FontWeight="SemiBold"
+                                                    Padding="6,6" Margin="0,0,3,0" Cursor="Hand" Click="OnSharedAddClipboardClick"/>
+                                            <Button x:Name="BtnSharedAddFiles" Content="添加文件" Template="{StaticResource PillTemplate}"
+                                                    Background="#151A22" Foreground="#E9EBEE" FontSize="11.5" FontWeight="SemiBold"
+                                                    Padding="6,6" Margin="3,0,0,0" Cursor="Hand" Click="OnSharedAddFilesClick"/>
+                                        </UniformGrid>
+
+                                        <Button x:Name="BtnSharedAutoArchive" Content="自动收录下载：关" Template="{StaticResource PillTemplate}"
+                                                Background="#1E2127" Foreground="#AEB4BD" FontSize="11" Padding="8,5" Margin="0,6,0,0"
+                                                Cursor="Hand" Click="OnSharedAutoArchiveToggleClick"/>
+
+                                        <DockPanel LastChildFill="False" Margin="2,7,2,2">
+                                            <TextBlock x:Name="SharedSpaceSummary" Text="0 项 · 0 B"
+                                                       Foreground="#8A9099" FontSize="11" VerticalAlignment="Center"/>
+                                            <Button x:Name="BtnSharedOpenFolder" DockPanel.Dock="Right" Content="目录"
+                                                    Template="{StaticResource PillTemplate}" Background="#1E2127" Foreground="#AEB4BD"
+                                                    FontSize="10.5" Padding="7,3" Margin="3,0,0,0" Cursor="Hand" Click="OnSharedOpenFolderClick"/>
+                                            <Button x:Name="BtnSharedClearWs" DockPanel.Dock="Right" Content="清空"
+                                                    Template="{StaticResource PillTemplate}" Background="#1E2127" Foreground="#AEB4BD"
+                                                    FontSize="10.5" Padding="7,3" Margin="3,0,0,0" Cursor="Hand" Click="OnSharedClearWorkspaceClick"/>
+                                            <Button x:Name="BtnSharedSelectAll" DockPanel.Dock="Right" Content="全选"
+                                                    Template="{StaticResource PillTemplate}" Background="#1E2127" Foreground="#AEB4BD"
+                                                    FontSize="10.5" Padding="7,3" Cursor="Hand" Click="OnSharedSelectAllClick"/>
+                                        </DockPanel>
+                                    </StackPanel>
+
+                                    <!-- 底部投喂主操作按钮 -->
+                                    <StackPanel DockPanel.Dock="Bottom" Margin="10,6,10,8">
+                                        <Button x:Name="BtnSharedFeed" Content="投喂给当前账号" Template="{StaticResource PillTemplate}"
+                                                Background="#3D7FFF" Foreground="White" FontSize="12.5" FontWeight="Bold"
+                                                Padding="10,8" Cursor="Hand" Click="OnSharedFeedClick"/>
+                                        <TextBlock x:Name="SharedFeedHint" Text="选 1 个直接上传 · 多选自动打包 ZIP 并复制接力词"
+                                                   Foreground="#8A9099" FontSize="10" TextAlignment="Center" TextWrapping="Wrap"
+                                                   Margin="0,5,0,0"/>
+                                    </StackPanel>
+
+                                    <Grid>
+                                        <TextBlock x:Name="SharedSpaceEmpty"
+                                                   Text="当前共享区为空&#x0a;可点「存剪贴板」存回答/JSON，或开启「自动收录下载」汇总各号产出"
+                                                   Foreground="#8A9099" FontSize="11.5" LineHeight="19" TextAlignment="Center"
+                                                   Margin="16,24,16,0" TextWrapping="Wrap" VerticalAlignment="Top"/>
+
+                                        <ScrollViewer x:Name="SharedScroller" VerticalScrollBarVisibility="Auto">
+                                            <StackPanel x:Name="SharedItemList" Margin="10,2,10,6"/>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </DockPanel>
+                            </Grid>
+                        </DockPanel>
                     </Grid>
                 </DockPanel>
             </Grid>
         </Border>
 
-        <!-- ======= 主区（Column 1）：顶部外链栏 + 细进度条 + WebView2 容器，完全避开 Airspace 遮挡 ======= -->
+        <!-- ======= 主区（Column 1）：合并账号超薄条 + 限额浮条 + 外链栏 + 进度条 + WebView2 容器 ======= -->
         <Grid x:Name="MainAreaGrid" Grid.Column="1" Background="#121316">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
+            <!-- 合并虚拟账号超薄调度条（单行极简布局，融入原生画布，零遮挡 WebView2） -->
+            <Border x:Name="MergedPoolBar" Grid.Row="0" Visibility="Collapsed"
+                    Background="#181819" BorderBrush="#262628" BorderThickness="0,0,0,1" Padding="12,5,8,5">
+                <DockPanel LastChildFill="True">
+                    <Button x:Name="BtnPoolMore" DockPanel.Dock="Right" Style="{StaticResource IconButtonSm}"
+                            Background="#262628" Margin="6,0,0,0" VerticalAlignment="Center"
+                            ToolTip="工作组选项" Click="OnPoolMoreClick">
+                        <TextBlock x:Name="IconPoolMore" Text="&#xE712;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="12" Foreground="#AEB4BD"/>
+                    </Button>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="PoolBarTitle" Text="合并组" Foreground="#E9EBEE" FontSize="12.5" FontWeight="SemiBold"
+                                   MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <Button x:Name="BtnPoolActiveMember" Content="Muse 1 · 100%" Template="{StaticResource PillTemplate}"
+                                Background="#262628" Foreground="#9CA3AF" FontSize="11" Padding="8,3" Margin="7,0,0,0"
+                                Cursor="Hand" Click="OnPoolQuickSwitchMemberClick"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- 额度受限自动浮条（探针检测到 429/额度提示时亮起） -->
+            <Border x:Name="MergedQuotaBanner" Grid.Row="1" Visibility="Collapsed"
+                    Background="#3D260A" BorderBrush="#D97706" BorderThickness="0,0,0,1" Padding="12,6">
+                <DockPanel LastChildFill="True">
+                    <Button x:Name="BtnPoolQuotaDismiss" DockPanel.Dock="Right" Content="✕"
+                            Template="{StaticResource PillTemplate}" Background="Transparent" Foreground="#FDE68A"
+                            FontSize="12" Padding="8,2" Margin="6,0,0,0" Cursor="Hand" Click="OnPoolQuotaDismissClick"/>
+                    <Button x:Name="BtnPoolQuotaAction" DockPanel.Dock="Right" Content="⚡ 携带图文/视频切号续聊"
+                            Template="{StaticResource PillTemplate}" Background="#D97706" Foreground="White"
+                            FontSize="11.5" FontWeight="Bold" Padding="12,4" Cursor="Hand" Click="OnPoolQuotaActionClick"/>
+                    <TextBlock x:Name="PoolQuotaText" Foreground="#FDE68A" FontSize="12" FontWeight="SemiBold"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Border>
+
             <!-- 外部网页返回条（仅在当前页跳离 muse.ai 时显示） -->
-            <Border x:Name="ExternalNavBar" Grid.Row="0" Visibility="Collapsed"
+            <Border x:Name="ExternalNavBar" Grid.Row="2" Visibility="Collapsed"
                     Background="#14171E" BorderBrush="#23262D" BorderThickness="0,0,0,1" Padding="12,7">
                 <DockPanel LastChildFill="True">
                     <Button x:Name="BtnReturnMuse" DockPanel.Dock="Left" Content="← 返回 Muse"
@@ -319,11 +536,11 @@
             </Border>
 
             <!-- 顶部轻量加载进度条 -->
-            <ProgressBar x:Name="PageProgressBar" Grid.Row="1" Height="2.5" IsIndeterminate="True"
+            <ProgressBar x:Name="PageProgressBar" Grid.Row="3" Height="2.5" IsIndeterminate="True"
                          Foreground="#3D7FFF" Background="Transparent" BorderThickness="0" Visibility="Collapsed"/>
 
             <!-- WebView2 与遮罩层 -->
-            <Grid Grid.Row="2">
+            <Grid Grid.Row="4">
                 <!-- 账号 WebView 容器：每个账号一个独立 WebView，切换时换显示 -->
                 <Grid x:Name="WebContainer" Background="#121316"/>
 

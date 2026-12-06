@@ -20,16 +20,33 @@ public static class DesktopShortcutHelper
 
     public static string CreateAccountShortcut(Account account, ThemePalette palette)
     {
+        var iconPath = BuildIcon($"acct_{account.Id}.ico", account.Avatar, account.AvatarImage, palette);
+        var displayName = string.IsNullOrWhiteSpace(account.Name) ? $"Muse {account.Id}" : account.Name;
+        return WriteShortcut(displayName, $"--start_account={account.Id} --fullscreen=true", iconPath);
+    }
+
+    public static string CreatePoolShortcut(MergedAccountPool pool, Account? fallbackMember, ThemePalette palette)
+    {
+        var safeId = new string((pool.Id ?? "pool").Where(ch => char.IsLetterOrDigit(ch) || ch is '_' or '-').ToArray());
+        if (safeId.Length == 0) safeId = "pool";
+        var avatar = !string.IsNullOrWhiteSpace(pool.Avatar) ? pool.Avatar : (fallbackMember?.Avatar ?? "m");
+        var avatarImg = !string.IsNullOrWhiteSpace(pool.AvatarImage) ? pool.AvatarImage : (fallbackMember?.AvatarImage ?? "");
+        var iconPath = BuildIcon($"pool_{safeId}.ico", avatar, avatarImg, palette);
+        var displayName = string.IsNullOrWhiteSpace(pool.Name) ? "Muse Pool" : pool.Name;
+        return WriteShortcut(displayName, $"--start_pool={safeId} --fullscreen=true", iconPath);
+    }
+
+    private static string WriteShortcut(string displayName, string arguments, string iconPath)
+    {
         var exePath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
             throw new InvalidOperationException("无法定位当前启动器可执行文件");
 
-        var iconPath = BuildAccountIcon(account, palette);
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         if (string.IsNullOrWhiteSpace(desktop) || !Directory.Exists(desktop))
             throw new DirectoryNotFoundException("无法访问当前用户的桌面目录");
 
-        var safeName = SanitizeFileName(string.IsNullOrWhiteSpace(account.Name) ? $"Muse {account.Id}" : account.Name);
+        var safeName = SanitizeFileName(displayName);
         var shortcutPath = Path.Combine(desktop, safeName + ".lnk");
 
         var shellType = Type.GetTypeFromProgID("WScript.Shell")
@@ -42,12 +59,11 @@ public static class DesktopShortcutHelper
                 ?? throw new InvalidOperationException("创建快捷方式对象失败");
             var scType = shortcut.GetType();
             scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { exePath });
-            scType.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut,
-                new object[] { $"--start_account={account.Id} --fullscreen=true" });
+            scType.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { arguments });
             scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut,
                 new object[] { Path.GetDirectoryName(exePath) ?? "" });
             scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut,
-                new object[] { Strings.F(nameof(Strings.ShortcutDescFmt), account.Name) });
+                new object[] { Strings.F(nameof(Strings.ShortcutDescFmt), displayName) });
             if (File.Exists(iconPath))
                 scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { iconPath + ",0" });
             scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
@@ -60,13 +76,13 @@ public static class DesktopShortcutHelper
         }
     }
 
-    private static string BuildAccountIcon(Account account, ThemePalette palette)
+    private static string BuildIcon(string fileName, string? avatar, string? avatarImage, ThemePalette palette)
     {
         Directory.CreateDirectory(IconsRoot);
-        var iconPath = Path.Combine(IconsRoot, $"acct_{account.Id}.ico");
+        var iconPath = Path.Combine(IconsRoot, fileName);
         const int size = 64;
 
-        var tile = AvatarStore.MakeAvatarTile(size, account.Avatar, account.AvatarImage, palette);
+        var tile = AvatarStore.MakeAvatarTile(size, avatar, avatarImage, palette);
         tile.Measure(new Size(size, size));
         tile.Arrange(new Rect(0, 0, size, size));
         tile.UpdateLayout();
