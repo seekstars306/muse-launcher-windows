@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Text;
 using MuseLauncher.Core;
 
 namespace MuseLauncher;
@@ -14,6 +16,16 @@ public static class UpdateService
 {
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(10);
+
+    public static string UpdatesRootDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MuseLauncher",
+        "Updates");
+
+    public static string ErrorLogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "MuseLauncher",
+        "update-error.log");
 
     public static string CurrentVersion
     {
@@ -54,19 +66,34 @@ public static class UpdateService
         return await FetchDirectAsync(cancellationToken);
     }
 
-    public static async Task<string> DownloadAssetAsync(
+    public static Task<string> DownloadAssetAsync(
         AppUpdateHelper.ReleaseInfo release,
         string destinationDirectory,
         string? accountProxy,
         IProgress<(long Downloaded, long Total)> progress,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(release.AssetUrl))
+        var asset = release.SelectPreferredAsset(preferPatch: true)
+            ?? throw new InvalidOperationException(Strings.UpdateNoWindowsAsset);
+        return DownloadPackageAsync(asset, release.TagName, destinationDirectory, accountProxy, progress, cancellationToken);
+    }
+
+    public static async Task<string> DownloadPackageAsync(
+        AppUpdateHelper.UpdateAsset asset,
+        string tagName,
+        string destinationDirectory,
+        string? accountProxy,
+        IProgress<(long Downloaded, long Total)> progress,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(asset.Url))
             throw new InvalidOperationException(Strings.UpdateNoWindowsAsset);
 
         Directory.CreateDirectory(destinationDirectory);
-        var safeName = Path.GetFileName(string.IsNullOrWhiteSpace(release.AssetName)
-            ? $"MuseLauncher-win-x64-{release.TagName}.zip" : release.AssetName);
+        var defaultName = asset.IsPatch
+            ? $"MuseLauncher-win-x64-{tagName}-patch.zip"
+            : $"MuseLauncher-win-x64-{tagName}.zip";
+        var safeName = Path.GetFileName(string.IsNullOrWhiteSpace(asset.Name) ? defaultName : asset.Name);
         var finalPath = Path.Combine(destinationDirectory, safeName);
         var tempPath = finalPath + ".downloading";
 
@@ -79,7 +106,7 @@ public static class UpdateService
             {
                 try
                 {
-                    await DownloadCoreAsync(release.AssetUrl, tempPath, proxy, progress, cancellationToken);
+                    await DownloadCoreAsync(asset.Url, tempPath, proxy, progress, cancellationToken);
                     File.Move(tempPath, finalPath, overwrite: true);
                     return finalPath;
                 }
@@ -94,7 +121,7 @@ public static class UpdateService
                 }
             }
 
-            await DownloadCoreAsync(release.AssetUrl, tempPath, null, progress, cancellationToken);
+            await DownloadCoreAsync(asset.Url, tempPath, null, progress, cancellationToken);
             File.Move(tempPath, finalPath, overwrite: true);
             return finalPath;
         }
@@ -102,6 +129,90 @@ public static class UpdateService
         {
             TryDelete(tempPath);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// 启动后台热替换脚本：等待当前进程退出、备份旧文件、覆盖升级包并自动重启应用。
+    /// 若安装目录无写入权限（如 Program Files），自动以管理员权限（UAC）拉起脚本。
+    /// </summary>
+    public static void LaunchUpdaterProcess(
+        UpdatePackageHelper.StagedUpdateResult staged,
+        string stagingDir)
+    {
+        var installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.IsNullOrWhiteSpace(installDir) || !Directory.Exists(installDir))
+            throw new InvalidOperationException("Cannot determine installation directory.");
+
+        Directory.CreateDirectory(UpdatesRootDirectory);
+        var id = Guid.NewGuid().ToString("N")[..10];
+        var backupDir = Path.Combine(UpdatesRootDirectory, "backup-" + id);
+        var scriptPath = Path.Combine(UpdatesRootDirectory, $"apply-update-{id}.ps1");
+
+        var script = UpdatePackageHelper.BuildWindowsUpdaterScript(
+            targetPid: Environment.ProcessId,
+            installDir: installDir,
+            payloadDir: staged.PayloadDir,
+            stagingDir: stagingDir,
+            backupDir: backupDir,
+            entryExecutable: staged.EntryExecutable,
+            errorLogPath: ErrorLogPath,
+            removeFiles: staged.RemoveFiles);
+
+        // 使用带 UTF-8 BOM 写入，确保 Windows PowerShell 5.1 正确解析含中文的安装路径
+        File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+        var args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"";
+        var needsElevation = !IsDirectoryWritable(installDir);
+        var psi = needsElevation
+            ? new ProcessStartInfo("powershell.exe", args)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            }
+            : new ProcessStartInfo("powershell.exe", args)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+
+        var proc = Process.Start(psi);
+        if (proc == null)
+            throw new InvalidOperationException("Failed to launch updater process.");
+        Log.I("Update", $"updater launched (pid={proc.Id}, patch={staged.IsPatch}, files={staged.FileCount}, elevated={needsElevation})");
+    }
+
+    public static void CleanupOldUpdateArtifacts()
+    {
+        try
+        {
+            if (!Directory.Exists(UpdatesRootDirectory)) return;
+            foreach (var dir in Directory.GetDirectories(UpdatesRootDirectory))
+            {
+                try { Directory.Delete(dir, recursive: true); } catch { }
+            }
+            foreach (var file in Directory.GetFiles(UpdatesRootDirectory))
+            {
+                try { File.Delete(file); } catch { }
+            }
+        }
+        catch { }
+    }
+
+    private static bool IsDirectoryWritable(string dir)
+    {
+        var probe = Path.Combine(dir, $".muse-write-probe-{Guid.NewGuid():N}");
+        try
+        {
+            File.WriteAllBytes(probe, Array.Empty<byte>());
+            File.Delete(probe);
+            return true;
+        }
+        catch
+        {
+            TryDelete(probe);
+            return false;
         }
     }
 

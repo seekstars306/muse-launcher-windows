@@ -14,6 +14,12 @@ public static class AppUpdateHelper
         "https://github.com/seekstars306/muse-launcher-windows/releases/latest";
     public static readonly long AutoCheckIntervalMs = (long)TimeSpan.FromHours(24).TotalMilliseconds;
 
+    public sealed record UpdateAsset(
+        string Url,
+        string Name,
+        long SizeBytes,
+        bool IsPatch);
+
     public sealed record ReleaseInfo(
         string TagName,
         string VersionName,
@@ -22,7 +28,27 @@ public static class AppUpdateHelper
         string AssetUrl,
         string AssetName,
         long AssetSizeBytes,
-        string HtmlUrl);
+        string HtmlUrl,
+        string PatchAssetUrl = "",
+        string PatchAssetName = "",
+        long PatchAssetSizeBytes = 0L)
+    {
+        public bool HasPatchAsset => !string.IsNullOrWhiteSpace(PatchAssetUrl);
+        public bool HasFullAsset => !string.IsNullOrWhiteSpace(AssetUrl);
+        public bool HasDownloadableAsset => HasPatchAsset || HasFullAsset;
+
+        /// <summary>按优先级选择下载资产：默认优先轻量升级包，不存在时回退完整包。</summary>
+        public UpdateAsset? SelectPreferredAsset(bool preferPatch = true)
+        {
+            if (preferPatch && HasPatchAsset)
+                return new UpdateAsset(PatchAssetUrl, PatchAssetName, PatchAssetSizeBytes, IsPatch: true);
+            if (HasFullAsset)
+                return new UpdateAsset(AssetUrl, AssetName, AssetSizeBytes, IsPatch: false);
+            if (HasPatchAsset)
+                return new UpdateAsset(PatchAssetUrl, PatchAssetName, PatchAssetSizeBytes, IsPatch: true);
+            return null;
+        }
+    }
 
     public static bool ShouldAutoCheck(long lastCheckAtMs, long nowMs)
         => lastCheckAtMs <= 0 || (nowMs - lastCheckAtMs) >= AutoCheckIntervalMs;
@@ -62,7 +88,7 @@ public static class AppUpdateHelper
         return ComparePreRelease(remotePre!, currentPre!) > 0;
     }
 
-    /// <summary>解析 GitHub Releases latest JSON，优先选择主安装包 .zip（跳过 WindowsSmoke 测试包）。</summary>
+    /// <summary>解析 GitHub Releases latest JSON，同时识别轻量升级包（-patch.zip）与完整包（.zip），跳过 WindowsSmoke 测试包。</summary>
     public static ReleaseInfo? ParseReleaseJson(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
@@ -85,7 +111,12 @@ public static class AppUpdateHelper
             var assetUrl = "";
             var assetName = "";
             var assetSize = 0L;
-            var bestScore = -1;
+            var bestFullScore = -1;
+
+            var patchAssetUrl = "";
+            var patchAssetName = "";
+            var patchAssetSize = 0L;
+            var bestPatchScore = -1;
 
             if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
@@ -105,9 +136,21 @@ public static class AppUpdateHelper
                     var score = 1;
                     if (lower.Contains("win-x64")) score += 3;
                     if (lower.StartsWith("muselauncher")) score += 2;
-                    if (score > bestScore)
+
+                    if (IsPatchAssetName(lower))
                     {
-                        bestScore = score;
+                        if (lower.Contains("patch")) score += 1;
+                        if (score > bestPatchScore)
+                        {
+                            bestPatchScore = score;
+                            patchAssetName = name;
+                            patchAssetUrl = dl;
+                            patchAssetSize = size;
+                        }
+                    }
+                    else if (score > bestFullScore)
+                    {
+                        bestFullScore = score;
                         assetName = name;
                         assetUrl = dl;
                         assetSize = size;
@@ -115,12 +158,24 @@ public static class AppUpdateHelper
                 }
             }
 
-            return new ReleaseInfo(tag, version, title.Trim(), CleanReleaseNotes(rawBody), assetUrl, assetName, assetSize, htmlUrl);
+            return new ReleaseInfo(
+                tag, version, title.Trim(), CleanReleaseNotes(rawBody),
+                assetUrl, assetName, assetSize, htmlUrl,
+                patchAssetUrl, patchAssetName, patchAssetSize);
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    public static bool IsPatchAssetName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        var lower = name.ToLowerInvariant();
+        if (!lower.EndsWith(".zip", StringComparison.Ordinal)) return false;
+        return lower.Contains("-patch") || lower.Contains("_patch")
+            || lower.Contains("-update") || lower.Contains("_update");
     }
 
     /// <summary>将 GitHub Release Markdown 正文整理为适合原生弹窗阅读的清晰纯文本。</summary>

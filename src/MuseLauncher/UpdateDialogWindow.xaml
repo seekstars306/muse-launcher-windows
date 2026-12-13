@@ -25,7 +25,7 @@
         <DockPanel Margin="0,16,0,0" LastChildFill="False">
             <Button x:Name="BtnClose" Content="稍后" Padding="14,7" Click="OnCloseClick"
                     Background="#22252C" Foreground="#E9EBEE" BorderThickness="0" Cursor="Hand"/>
-            <Button x:Name="BtnDownload" DockPanel.Dock="Right" Content="下载安装包" Padding="16,7"
+            <Button x:Name="BtnDownload" DockPanel.Dock="Right" Content="立即升级" Padding="16,7"
                     Background="#3D7FFF" Foreground="White" FontWeight="Bold" BorderThickness="0"
                     Cursor="Hand" Click="OnDownloadClick"/>
             <Button x:Name="BtnOpenWeb" DockPanel.Dock="Right" Content="打开发布页" Padding="14,7"

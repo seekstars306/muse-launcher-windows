@@ -22,8 +22,8 @@
 
 ### 下载与运行
 
-- [运行包：MuseLauncher-win-x64-v1.2.1.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.2.1/MuseLauncher-win-x64-v1.2.1.zip)
-- 升级前退出旧版，并备份 `%APPDATA%\MuseLauncher` 和 `%LOCALAPPDATA%\MuseLauncher`。
+- [运行包：MuseLauncher-win-x64-v1.2.1.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.2.1/MuseLauncher-win-x64-v1.2.1.zip)（首次安装使用完整包；后续版本支持应用内**轻量升级包**一键原地升级，无需重新下载 69 MB 完整包）
+- 升级前退出旧版（应用内点击「立即升级」会自动下载校验升级包、关闭旧进程、替换文件并重启；失败时自动回滚）。如需手动备份，数据位于 `%APPDATA%\MuseLauncher` 和 `%LOCALAPPDATA%\MuseLauncher`。
 - 解压 Windows x64 自包含包，运行 `MuseLauncher.exe`；不需要单独安装 .NET，仍需要 Microsoft [WebView2 Evergreen Runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703)。
 - 添加账号后在 muse.ai 页面登录。服务端可能使会话失效，本程序不保证账号永不掉登录。
 - 左侧头像条和展开账号列表可切换账号（当前账号带左侧高亮指示条）；展开列表与网页左右并列，不覆盖 WebView2 原生窗口。展开后按住头像或账号名称上下拖动，可调整顺序；顺序自动保存，窄头像栏和导出文件同步采用该顺序。
@@ -78,6 +78,7 @@ dotnet restore MuseLauncher.sln
 dotnet test tests/MuseLauncher.Core.Tests -c Release
 dotnet build MuseLauncher.sln -c Release
 dotnet publish src/MuseLauncher -c Release -r win-x64 --self-contained true -o publish/release-win-x64
+python3 scripts/pack_patch.py publish/release-win-x64 1.2.1 publish/MuseLauncher-win-x64-v1.2.1-patch.zip
 ```
 
 ### 隐私和限制
@@ -96,8 +97,8 @@ Windows desktop edition of [muse-launcher](https://github.com/seekstars306/muse-
 
 ### Download & Run
 
-- [Package: MuseLauncher-win-x64-v1.2.1.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.2.1/MuseLauncher-win-x64-v1.2.1.zip)
-- Before upgrading, exit the previous version and back up `%APPDATA%\MuseLauncher` and `%LOCALAPPDATA%\MuseLauncher`.
+- [Package: MuseLauncher-win-x64-v1.2.1.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.2.1/MuseLauncher-win-x64-v1.2.1.zip) (full package for first-time install; subsequent upgrades use lightweight **in-app patch packages** with SHA-256 verification and automatic rollback, no need to re-download the full 69 MB zip)
+- In-app **Upgrade Now** automatically downloads the patch package, verifies checksums, replaces files after exit, and relaunches. User data lives separately under `%APPDATA%\MuseLauncher` and `%LOCALAPPDATA%\MuseLauncher`.
 - Extract the self-contained Windows x64 zip and run `MuseLauncher.exe` (no separate .NET install needed; requires Microsoft [WebView2 Evergreen Runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703)).
 
 ### Key Features
@@ -120,6 +121,7 @@ dotnet restore MuseLauncher.sln
 dotnet test tests/MuseLauncher.Core.Tests -c Release
 dotnet build MuseLauncher.sln -c Release
 dotnet publish src/MuseLauncher -c Release -r win-x64 --self-contained true -o publish/release-win-x64
+python3 scripts/pack_patch.py publish/release-win-x64 1.2.1 publish/MuseLauncher-win-x64-v1.2.1-patch.zip
 ```
 
 ### Privacy & Disclaimer
