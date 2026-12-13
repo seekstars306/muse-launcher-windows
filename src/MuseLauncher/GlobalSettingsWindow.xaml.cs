@@ -12,6 +12,8 @@ public partial class GlobalSettingsWindow : Window
     private readonly Func<string, string> setLanguage;
     private readonly Func<int, int> setAutoApproveLevel;
     private readonly Func<bool> toggleTaskBoard;
+    private readonly Func<bool> toggleSharedSpace;
+    private readonly Func<bool> toggleSharedAutoArchive;
     private readonly Func<string> pickDownloadDir;
     private readonly Func<string> resetDownloadDir;
     private readonly Action openCredentials;
@@ -21,6 +23,8 @@ public partial class GlobalSettingsWindow : Window
     private bool isDarkTheme;
     private string currentLanguagePref;
     private bool taskBoardEnabled;
+    private bool sharedSpaceEnabled;
+    private bool sharedAutoArchiveEnabled;
     private string currentDownloadDir;
     private bool suppressLevelEvents = true;
     private ThemePalette palette;
@@ -30,6 +34,8 @@ public partial class GlobalSettingsWindow : Window
         string languagePref,
         int autoApproveLevel,
         bool taskBoardEnabled,
+        bool sharedSpaceEnabled,
+        bool sharedAutoArchiveEnabled,
         string downloadDir,
         string currentVersion,
         bool hasUpdate,
@@ -37,6 +43,8 @@ public partial class GlobalSettingsWindow : Window
         Func<string, string> setLanguage,
         Func<int, int> setAutoApproveLevel,
         Func<bool> toggleTaskBoard,
+        Func<bool> toggleSharedSpace,
+        Func<bool> toggleSharedAutoArchive,
         Func<string> pickDownloadDir,
         Func<string> resetDownloadDir,
         Action openCredentials,
@@ -45,11 +53,15 @@ public partial class GlobalSettingsWindow : Window
         this.isDarkTheme = isDarkTheme;
         currentLanguagePref = LanguageHelper.Normalize(languagePref);
         this.taskBoardEnabled = taskBoardEnabled;
+        this.sharedSpaceEnabled = sharedSpaceEnabled;
+        this.sharedAutoArchiveEnabled = sharedAutoArchiveEnabled;
         currentDownloadDir = downloadDir ?? "";
         this.toggleTheme = toggleTheme;
         this.setLanguage = setLanguage;
         this.setAutoApproveLevel = setAutoApproveLevel;
         this.toggleTaskBoard = toggleTaskBoard;
+        this.toggleSharedSpace = toggleSharedSpace;
+        this.toggleSharedAutoArchive = toggleSharedAutoArchive;
         this.pickDownloadDir = pickDownloadDir;
         this.resetDownloadDir = resetDownloadDir;
         this.openCredentials = openCredentials;
@@ -98,6 +110,10 @@ public partial class GlobalSettingsWindow : Window
         LblTaskBoard.Text = Strings.GsTaskBoardTitle;
         SubTaskBoard.Text = Strings.GsTaskBoardSub;
 
+        LblSharedSpace.Text = Strings.GsSharedSpaceTitle;
+        SubSharedSpace.Text = Strings.GsSharedSpaceSub;
+        LblSharedAutoArchive.Text = Strings.GsSharedAutoArchiveLabel;
+
         LblDownload.Text = Strings.GsDownloadTitle;
         BtnResetDir.Content = Strings.GsDownloadReset;
         BtnPickDir.Content = Strings.GsDownloadPick;
@@ -129,6 +145,7 @@ public partial class GlobalSettingsWindow : Window
         AutoApproveBadge.Foreground = level > AutoApproveHelper.LevelOff ? palette.Accent : palette.MutedText;
 
         RefreshTaskBoardToggleVisual();
+        RefreshSharedSpaceToggleVisual();
 
         SubDownload.Text = string.IsNullOrWhiteSpace(currentDownloadDir) ? Strings.GsDownloadDefault : currentDownloadDir;
         BtnResetDir.Visibility = string.IsNullOrWhiteSpace(currentDownloadDir) ? Visibility.Collapsed : Visibility.Visible;
@@ -159,14 +176,25 @@ public partial class GlobalSettingsWindow : Window
         BtnTaskBoardToggle.Foreground = taskBoardEnabled ? Brushes.White : palette.Foreground;
     }
 
+    private void RefreshSharedSpaceToggleVisual()
+    {
+        BtnSharedSpaceToggle.Content = sharedSpaceEnabled ? Strings.GsStateOn : Strings.GsStateOff;
+        BtnSharedSpaceToggle.Background = sharedSpaceEnabled ? palette.Accent : palette.ButtonBg;
+        BtnSharedSpaceToggle.Foreground = sharedSpaceEnabled ? Brushes.White : palette.Foreground;
+
+        BtnSharedAutoArchiveToggle.Content = sharedAutoArchiveEnabled ? Strings.GsStateOn : Strings.GsStateOff;
+        BtnSharedAutoArchiveToggle.Background = sharedAutoArchiveEnabled ? palette.Accent : palette.ButtonBg;
+        BtnSharedAutoArchiveToggle.Foreground = sharedAutoArchiveEnabled ? Brushes.White : palette.Foreground;
+    }
+
     private void ApplyTheme()
     {
         Background = palette.DrawerBg;
-        foreach (var card in new[] { CardTheme, CardLanguage, CardAutoApprove, CardTaskBoard, CardDownload, CardCredentials, CardUpdate })
+        foreach (var card in new[] { CardTheme, CardLanguage, CardAutoApprove, CardTaskBoard, CardSharedSpace, CardDownload, CardCredentials, CardUpdate })
             card.Background = palette.CardBg;
-        foreach (var title in new[] { LblTheme, LblLanguage, LblAutoApprove, LblTaskBoard, LblDownload, LblCredentials, LblUpdate, TxtL0Title, TxtL1Title, TxtL2Title, TxtL3Title })
+        foreach (var title in new[] { LblTheme, LblLanguage, LblAutoApprove, LblTaskBoard, LblSharedSpace, LblDownload, LblCredentials, LblUpdate, TxtL0Title, TxtL1Title, TxtL2Title, TxtL3Title })
             title.Foreground = palette.Foreground;
-        foreach (var sub in new[] { SubTheme, SubLanguage, SubAutoApprove, SubTaskBoard, SubDownload, SubCredentials, SubUpdate, TxtL0Desc, TxtL1Desc, TxtL2Desc, TxtL3Desc })
+        foreach (var sub in new[] { SubTheme, SubLanguage, SubAutoApprove, SubTaskBoard, SubSharedSpace, LblSharedAutoArchive, SubDownload, SubCredentials, SubUpdate, TxtL0Desc, TxtL1Desc, TxtL2Desc, TxtL3Desc })
             sub.Foreground = palette.MutedText;
         foreach (var btn in new[] { BtnThemeToggle, BtnResetDir, BtnPickDir, BtnCredentials, BtnCheckUpdate })
         {
@@ -175,6 +203,7 @@ public partial class GlobalSettingsWindow : Window
         }
         RefreshLanguageButtonsVisual();
         RefreshTaskBoardToggleVisual();
+        RefreshSharedSpaceToggleVisual();
         if (hasUpdate)
         {
             BtnCheckUpdate.Background = palette.Accent;
@@ -207,6 +236,18 @@ public partial class GlobalSettingsWindow : Window
     {
         taskBoardEnabled = toggleTaskBoard();
         RefreshTaskBoardToggleVisual();
+    }
+
+    private void OnSharedSpaceToggleClick(object sender, RoutedEventArgs e)
+    {
+        sharedSpaceEnabled = toggleSharedSpace();
+        RefreshSharedSpaceToggleVisual();
+    }
+
+    private void OnSharedAutoArchiveToggleClick(object sender, RoutedEventArgs e)
+    {
+        sharedAutoArchiveEnabled = toggleSharedAutoArchive();
+        RefreshSharedSpaceToggleVisual();
     }
 
     private int CurrentSelectedLevel()

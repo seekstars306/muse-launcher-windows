@@ -15,10 +15,13 @@ public partial class AccountConfigWindow : Window
 {
     private static readonly Uri TestUri = new("https://www.gstatic.com/generate_204");
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
-    private readonly Account original;
+    private readonly Account? original;
     private readonly long accountId;
+    private readonly MergedAccountPool? originalPool;
+    private readonly Account? poolFallbackMember;
     private readonly string avatarDirectory;
-    private readonly Action<Account> save;
+    private readonly Action<Account>? save;
+    private readonly Action<MergedAccountPool, bool>? savePool;
     private readonly ThemePalette palette;
     private readonly CancellationTokenSource lifetime = new();
     private bool testing;
@@ -46,6 +49,40 @@ public partial class AccountConfigWindow : Window
         ProxyInput.Text = account.Proxy;
         ForceProxyCheck.IsChecked = account.ForceProxy;
         TagsInput.Text = string.Join(", ", account.Tags);
+        UpdateTile();
+        Loaded += (_, _) => NameInput.Focus();
+        Closed += (_, _) => lifetime.Cancel();
+    }
+
+    /// <summary>合并工作组配置入口：与普通账号共用完全一致的配置面板（头像/名称/统一代理/标签/桌面快捷方式）。</summary>
+    public AccountConfigWindow(
+        MergedAccountPool pool,
+        Account? activeMember,
+        Action<MergedAccountPool, bool> savePool,
+        string? avatarDirectory = null,
+        ThemePalette? palette = null)
+    {
+        originalPool = pool;
+        poolFallbackMember = activeMember;
+        this.avatarDirectory = Path.GetFullPath(avatarDirectory ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MuseLauncher", "Avatars"));
+        this.savePool = savePool;
+        this.palette = palette ?? ThemePalette.Dark;
+        InitializeComponent();
+        ApplyLanguage();
+        ApplyTheme();
+
+        var initAvatar = !string.IsNullOrWhiteSpace(pool.Avatar) ? pool.Avatar : (activeMember?.Avatar ?? "m");
+        var initImg = !string.IsNullOrWhiteSpace(pool.AvatarImage) ? pool.AvatarImage : "";
+        var initProxy = !string.IsNullOrWhiteSpace(pool.Proxy) ? pool.Proxy : (activeMember?.Proxy ?? "");
+        var initForce = !string.IsNullOrWhiteSpace(pool.Proxy) ? pool.ForceProxy : (activeMember?.ForceProxy == true);
+
+        AvatarInput.Text = initAvatar;
+        LoadAvatarImage(initImg);
+        NameInput.Text = pool.Name;
+        ProxyInput.Text = initProxy;
+        ForceProxyCheck.IsChecked = initForce;
+        TagsInput.Text = string.Join(", ", pool.Tags);
         UpdateTile();
         Loaded += (_, _) => NameInput.Focus();
         Closed += (_, _) => lifetime.Cancel();
@@ -192,8 +229,22 @@ public partial class AccountConfigWindow : Window
     {
         try
         {
-            var preview = original.Clone();
             var avatar = LimitText(AvatarInput.Text.Trim(), 2);
+            if (originalPool != null)
+            {
+                var previewPool = new MergedAccountPool
+                {
+                    Id = originalPool.Id,
+                    Name = LimitText(NameInput.Text.Trim(), 24),
+                    Avatar = string.IsNullOrEmpty(avatar) ? "m" : avatar,
+                    AvatarImage = avatarImagePath,
+                };
+                if (string.IsNullOrWhiteSpace(previewPool.Name)) previewPool.Name = originalPool.Name;
+                var poolPath = DesktopShortcutHelper.CreatePoolShortcut(previewPool, poolFallbackMember, palette);
+                TestStatus.Text = Strings.F(nameof(Strings.ConfigShortcutCreatedFmt), Path.GetFileName(poolPath));
+                return;
+            }
+            var preview = original!.Clone();
             preview.Avatar = string.IsNullOrEmpty(avatar) ? "m" : avatar;
             preview.AvatarImage = avatarImagePath;
             var name = LimitText(NameInput.Text.Trim(), 16);
@@ -209,11 +260,11 @@ public partial class AccountConfigWindow : Window
         }
     }
 
-    private string StoreAvatarImage(out string? createdPath)
+    private string StoreAvatarImage(string existingImage, string prefix, out string? createdPath)
     {
         createdPath = null;
         if (avatarImagePath.Length == 0) return "";
-        if (avatarImagePath == original.AvatarImage) return original.AvatarImage;
+        if (avatarImagePath == existingImage) return existingImage;
         var source = Path.GetFullPath(avatarImagePath);
         var extension = Path.GetExtension(source).ToLowerInvariant();
         if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif"))
@@ -223,7 +274,7 @@ public partial class AccountConfigWindow : Window
             throw new InvalidDataException(Strings.ConfigAvatarMissingOrLarge);
         var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source)));
         Directory.CreateDirectory(avatarDirectory);
-        var destination = Path.Combine(avatarDirectory, accountId + "-" + hash + extension);
+        var destination = Path.Combine(avatarDirectory, prefix + "-" + hash + extension);
         if (!File.Exists(destination))
         {
             File.Copy(source, destination);
@@ -237,23 +288,57 @@ public partial class AccountConfigWindow : Window
         string? createdAvatar = null;
         try
         {
-            var draft = original.Clone();
             var avatar = LimitText(AvatarInput.Text.Trim(), 2);
+            var proxy = ProxyInput.Text.Trim();
+            var forceProxy = ForceProxyCheck.IsChecked == true;
+            var configuration = ProxyConfiguration.Parse(proxy);
+            if (forceProxy && configuration == null)
+                throw new FormatException(Strings.ConfigProxyForceRequiresAddr);
+            var tags = TagsInput.Text.Split(',', '，').Select(t => LimitText(t.Trim(), 8))
+                .Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            if (originalPool != null && savePool != null)
+            {
+                var safeId = new string(originalPool.Id.Where(ch => char.IsLetterOrDigit(ch) || ch is '_' or '-').ToArray());
+                var draftPool = new MergedAccountPool
+                {
+                    Id = originalPool.Id,
+                    Name = LimitText(NameInput.Text.Trim(), 24),
+                    Avatar = string.IsNullOrEmpty(avatar) ? "m" : avatar,
+                    Proxy = proxy,
+                    ForceProxy = forceProxy,
+                    Tags = tags,
+                    ShortcutToken = originalPool.ShortcutToken,
+                };
+                if (string.IsNullOrWhiteSpace(draftPool.Name)) draftPool.Name = originalPool.Name;
+                var prevProxy = !string.IsNullOrWhiteSpace(originalPool.Proxy) ? originalPool.Proxy : (poolFallbackMember?.Proxy ?? "");
+                var prevForce = !string.IsNullOrWhiteSpace(originalPool.Proxy) ? originalPool.ForceProxy : (poolFallbackMember?.ForceProxy == true);
+                ProxyChanged = draftPool.Proxy != prevProxy || draftPool.ForceProxy != prevForce;
+                if (!ProxyChanged && string.IsNullOrWhiteSpace(originalPool.Proxy))
+                {
+                    draftPool.Proxy = "";
+                    draftPool.ForceProxy = false;
+                }
+                draftPool.AvatarImage = StoreAvatarImage(originalPool.AvatarImage, "pool_" + safeId, out createdAvatar);
+                savePool(draftPool, ProxyChanged);
+                Saved = true;
+                createdAvatar = null;
+                DialogResult = true;
+                return;
+            }
+
+            var draft = original!.Clone();
             draft.Avatar = string.IsNullOrEmpty(avatar) ? "m" : avatar;
             var name = LimitText(NameInput.Text.Trim(), 16);
             if (!string.IsNullOrEmpty(name)) draft.Name = name;
-            draft.Proxy = ProxyInput.Text.Trim();
-            draft.ForceProxy = ForceProxyCheck.IsChecked == true;
-            var configuration = ProxyConfiguration.Parse(draft.Proxy);
-            if (draft.ForceProxy && configuration == null)
-                throw new FormatException(Strings.ConfigProxyForceRequiresAddr);
-            draft.Tags = TagsInput.Text.Split(',', '，').Select(t => LimitText(t.Trim(), 8))
-                .Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            draft.Proxy = proxy;
+            draft.ForceProxy = forceProxy;
+            draft.Tags = tags;
 
             // 账密与用户名中的 country/session 同样属于生效配置，不能只比较网关地址。
             ProxyChanged = draft.Proxy != original.Proxy || draft.ForceProxy != original.ForceProxy;
-            draft.AvatarImage = StoreAvatarImage(out createdAvatar);
-            save(draft);
+            draft.AvatarImage = StoreAvatarImage(original.AvatarImage, accountId.ToString(), out createdAvatar);
+            save!(draft);
 
             Saved = true;
             // 旧头像仍可能被账号备份引用，保留以支持恢复。

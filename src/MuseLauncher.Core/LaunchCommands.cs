@@ -14,6 +14,7 @@ public sealed class LaunchCommands
 
     public bool ShowDrawer { get; }
     public long StartAccount { get; }          // -1 = 不切换
+    public string? StartPool { get; }          // null = 不按合并组启动
     public bool HasFullscreen { get; }         // 是否带了 fullscreen 参数
     public bool Fullscreen { get; }
     public bool HasOpenConfig { get; }         // 是否带了 open_config 参数
@@ -31,6 +32,7 @@ public sealed class LaunchCommands
     {
         ShowDrawer = Bool(e, "show_drawer");
         StartAccount = Lon(e, "start_account");
+        StartPool = Str(e, "start_pool");
         HasFullscreen = e.ContainsKey("fullscreen");
         Fullscreen = Bool(e, "fullscreen");
         HasOpenConfig = e.ContainsKey("open_config");
@@ -64,15 +66,22 @@ public sealed class LaunchCommands
             var equals = option.IndexOf('=');
             var key = equals < 0 ? option : option[..equals];
             if (key == "account") key = "start_account";
-            if (key is not ("start_account" or "fullscreen")) continue;
+            if (key == "pool") key = "start_pool";
+            if (key is not ("start_account" or "start_pool" or "fullscreen")) continue;
             string? value = equals < 0 ? null : option[(equals + 1)..];
             if (value == null && index + 1 < args.Count && !args[index + 1].StartsWith("-", StringComparison.Ordinal))
             {
                 var next = args[index + 1];
-                if (key == "start_account" || bool.TryParse(next, out _)) { value = next; index++; }
+                if (key is "start_account" or "start_pool" || bool.TryParse(next, out _)) { value = next; index++; }
             }
             if (key == "fullscreen")
                 values[key] = value == null || bool.TryParse(value, out var flag) && flag;
+            else if (key == "start_pool")
+            {
+                if (!string.IsNullOrWhiteSpace(value) && value.Length <= 64
+                    && value.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or '-'))
+                    values[key] = value;
+            }
             else if (long.TryParse(value, System.Globalization.NumberStyles.Integer,
                 System.Globalization.CultureInfo.InvariantCulture, out var id) && id > 0)
                 values[key] = id;
@@ -86,7 +95,7 @@ public sealed class LaunchCommands
         var values = new Dictionary<string, object>();
         var booleans = new HashSet<string>(FlagKeys) { "fullscreen" };
         var identifiers = new HashSet<string> { "start_account", "open_config", "del_account" };
-        var strings = new HashSet<string> { "search_query", "proxy_preset" };
+        var strings = new HashSet<string> { "search_query", "proxy_preset", "start_pool" };
         if (args == null) return new LaunchCommands(values);
         for (var index = 0; index < args.Count; index++)
         {

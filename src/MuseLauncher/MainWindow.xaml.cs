@@ -87,12 +87,14 @@ public partial class MainWindow : Window
         isDarkTheme = store.IsDarkTheme();
         autoApproveLevel = store.GetAutoApproveLevel();
         taskBoardEnabled = store.IsTaskBoardEnabled();
+        InitSharedSpace(dataDirectory != null ? Path.Combine(dataDirectory, "SharedSpace") : null);
+        InitMergedPools(dataDirectory ?? appDir);
         palette = ThemePalette.For(isDarkTheme);
         ApplyLanguage();
         ApplyThemeVisuals();
         UpdateGlobalSettingsBadge();
         RefreshPluginsBadge();
-        RenderTaskBoard();
+        RenderDrawerTabsAndPanels();
         VersionBadgeText.Text = "v" + UpdateService.CurrentVersion;
 
         sessions = new SessionCoordinator<AccountWebHost, BrowserSessionConfiguration>(MaxAliveWebviews,
@@ -152,7 +154,8 @@ public partial class MainWindow : Window
         {
 #if DEBUG
             var command = LaunchCommands.Parse(args);
-            if (command.StartAccount > 0) await SwitchTo(command.StartAccount, animate: true);
+            if (!string.IsNullOrEmpty(command.StartPool)) await ActivateMergedPoolAsync(command.StartPool);
+            else if (command.StartAccount > 0) await SwitchTo(command.StartAccount, animate: true);
             if (command.HasFullscreen) SetFullscreen(command.Fullscreen);
             if (command.ShowDrawer) OpenDrawer();
             if (command.SearchQuery != null) { OpenDrawer(); SearchInput.Text = command.SearchQuery; }
@@ -166,7 +169,8 @@ public partial class MainWindow : Window
             if (command.DumpAuth) await DumpAuthStateAsync();
 #else
             var command = LaunchCommands.ParseSafeNavigation(args);
-            if (command.StartAccount > 0) await SwitchTo(command.StartAccount, animate: true);
+            if (!string.IsNullOrEmpty(command.StartPool)) await ActivateMergedPoolAsync(command.StartPool);
+            else if (command.StartAccount > 0) await SwitchTo(command.StartAccount, animate: true);
             if (command.HasFullscreen) SetFullscreen(command.Fullscreen);
 #endif
         }
@@ -239,6 +243,8 @@ public partial class MainWindow : Window
 
         BtnClearAllTasks.Content = Strings.TaskBoardClearAll;
         TaskBoardEmpty.Text = Strings.TaskBoardEmpty;
+        ApplySharedSpaceLanguage();
+        ApplyMergedPoolLanguage();
 
         BtnReturnMuse.Content = Strings.NavReturnMuse;
         BtnNavBack.Content = Strings.NavBack;
@@ -329,7 +335,9 @@ public partial class MainWindow : Window
         TaskBoardEmpty.Foreground = palette.MutedText;
         BtnClearAllTasks.Background = palette.ButtonBg;
         BtnClearAllTasks.Foreground = palette.SecondaryText;
-        RenderTaskBoard();
+        ApplySharedSpaceTheme();
+        ApplyMergedPoolTheme();
+        RenderDrawerTabsAndPanels();
 
         IconLock.Foreground = palette.MutedText;
         DrawerFootnoteText.Foreground = palette.MutedText;
@@ -372,6 +380,7 @@ public partial class MainWindow : Window
         var parts = new List<string>();
         if (autoApproveLevel > AutoApproveHelper.LevelOff) parts.Add(Strings.F(nameof(Strings.GsBadgeApproveFmt), autoApproveLevel));
         if (taskBoardEnabled) parts.Add(Strings.GsBadgeTask);
+        if (sharedSpaceEnabled) parts.Add(Strings.GsBadgeShared);
         if (parts.Count > 0)
         {
             GlobalSettingsBadge.Text = string.Join(" · ", parts);
@@ -408,22 +417,25 @@ public partial class MainWindow : Window
     private void OnRailTasksClick(object sender, RoutedEventArgs e)
     {
         if (!taskBoardEnabled) return;
+        showingSharedTab = false;
         showingTaskTab = true;
         OpenDrawer();
-        RenderTaskBoard();
+        RenderDrawerTabsAndPanels();
     }
 
     private void OnTabAccountsClick(object sender, RoutedEventArgs e)
     {
         showingTaskTab = false;
-        RenderTaskBoard();
+        showingSharedTab = false;
+        RenderDrawerTabsAndPanels();
     }
 
     private void OnTabTasksClick(object sender, RoutedEventArgs e)
     {
         if (!taskBoardEnabled) return;
+        showingSharedTab = false;
         showingTaskTab = true;
-        RenderTaskBoard();
+        RenderDrawerTabsAndPanels();
     }
 
     private void OnClearAllTasksClick(object sender, RoutedEventArgs e)
@@ -442,15 +454,14 @@ public partial class MainWindow : Window
             RenderTaskBoard();
     }
 
-    private void RenderTaskBoard()
+    private void RenderTaskBoard() => RenderDrawerTabsAndPanels();
+
+    private void RenderTaskBoardBody()
     {
         if (RailTaskGrid == null || DrawerTabBar == null) return;
         if (!taskBoardEnabled)
         {
             RailTaskGrid.Visibility = Visibility.Collapsed;
-            DrawerTabBar.Visibility = Visibility.Collapsed;
-            AccountListArea.Visibility = Visibility.Visible;
-            TaskBoardPanel.Visibility = Visibility.Collapsed;
             if (TaskList.Children.Count > 0) TaskList.Children.Clear();
             taskListDirty = false;
             return;
@@ -458,7 +469,6 @@ public partial class MainWindow : Window
 
         var snap = taskBoard.Snapshot();
         RailTaskGrid.Visibility = Visibility.Visible;
-        DrawerTabBar.Visibility = Visibility.Visible;
 
         if (snap.TotalCount > 0)
         {
@@ -476,13 +486,6 @@ public partial class MainWindow : Window
         }
 
         BtnTabTasks.Content = snap.TotalCount > 0 ? Strings.F(nameof(Strings.TabTasksCountFmt), snap.TotalCount) : Strings.TabTasks;
-        BtnTabAccounts.Background = !showingTaskTab ? palette.Accent : palette.ButtonBg;
-        BtnTabAccounts.Foreground = !showingTaskTab ? Brushes.White : palette.SecondaryText;
-        BtnTabTasks.Background = showingTaskTab ? palette.Accent : palette.ButtonBg;
-        BtnTabTasks.Foreground = showingTaskTab ? Brushes.White : palette.SecondaryText;
-
-        AccountListArea.Visibility = showingTaskTab ? Visibility.Collapsed : Visibility.Visible;
-        TaskBoardPanel.Visibility = showingTaskTab ? Visibility.Visible : Visibility.Collapsed;
 
         TaskBoardSummary.Text = Strings.F(nameof(Strings.TaskBoardSummaryFmt), snap.ActiveCount, snap.CompletedCount);
         BtnClearAllTasks.IsEnabled = snap.TotalCount > 0;
@@ -713,6 +716,8 @@ public partial class MainWindow : Window
             store.GetLanguage(),
             autoApproveLevel,
             taskBoardEnabled,
+            sharedSpaceEnabled,
+            sharedAutoArchiveEnabled,
             store.GetDownloadDirectory(),
             UpdateService.CurrentVersion,
             hasUpdate,
@@ -720,6 +725,8 @@ public partial class MainWindow : Window
             setLanguage: SetLanguage,
             setAutoApproveLevel: SetAutoApproveLevel,
             toggleTaskBoard: ToggleTaskBoard,
+            toggleSharedSpace: ToggleSharedSpace,
+            toggleSharedAutoArchive: ToggleSharedAutoArchive,
             pickDownloadDir: PickDownloadDirectory,
             resetDownloadDir: ResetDownloadDirectory,
             openCredentials: () => OnCredentialsClick(this, new RoutedEventArgs()),
@@ -944,6 +951,10 @@ public partial class MainWindow : Window
         {
             RenderTaskBoard();
         }
+        if (DrawerContent.Visibility == Visibility.Visible && sharedSpaceEnabled && showingSharedTab && sharedListDirty)
+        {
+            RenderSharedSpace();
+        }
     }
 
     // ---------- WebView2 生命周期与外链栏 ----------
@@ -977,6 +988,9 @@ public partial class MainWindow : Window
             host.RendererFailed += OnRendererFailed;
             host.CurrentUrlChanged += OnCurrentUrlChanged;
             host.TaskEventReceived += OnTaskEventReceived;
+            host.PoolEventReceived += OnHostPoolEvent;
+            host.DownloadCompleted += OnAccountDownloadCompleted;
+            host.SharedFeedCompleted += OnAccountSharedFeedCompleted;
             return host;
         }
         catch
@@ -1022,7 +1036,9 @@ public partial class MainWindow : Window
 
     private void OnCurrentUrlChanged(AccountWebHost host, string url)
     {
-        if (!sessions.IsCurrent(host.AccountId, host) || closing) return;
+        if (closing) return;
+        OnHostPoolUrlChanged(host, url);
+        if (!sessions.IsCurrent(host.AccountId, host)) return;
         RefreshNavigationChrome();
     }
 
@@ -1066,6 +1082,7 @@ public partial class MainWindow : Window
             RefreshVisibleState();
         }
         _ = ProbeAliveAsync(host);
+        OnHostPoolNavigationCompleted(host, success);
     }
 
     private async void OnRendererFailed(AccountWebHost host)
@@ -1115,11 +1132,15 @@ public partial class MainWindow : Window
         transition?.Cancel();
         transition?.Dispose();
         transition = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        var version = viewState.Begin(id, showSplash: true);
+        var hasWarmHost = sessions.Snapshot().TryGetValue(id, out var warmHost)
+            && !warmHost.IsDisposed && warmHost.HasNavigated && !warmHost.Errored;
+        var version = viewState.Begin(id, showSplash: animate || !hasWarmHost);
         splashShownAt = Environment.TickCount64;
         SplashName.Text = account.Name;
         SplashTileHost.Child = AvatarStore.MakeAvatarTile(54, account.Avatar, account.AvatarImage, palette);
         RenderAccounts();
+        RenderSharedSpace();
+        RefreshMergedPoolBar();
         RefreshVisibleState();
         _ = HideSplashAfterDelayAsync(id, version, SplashTimeoutMs);
         try
@@ -1147,6 +1168,8 @@ public partial class MainWindow : Window
             host.TouchActivity();
             _ = host.ApplyAutoApproveLevelAsync(autoApproveLevel);
             _ = host.ApplyTaskBoardAsync(taskBoardEnabled);
+            SyncHostPoolBridge(host);
+            RefreshMergedPoolBar();
             viewState.BindHost(id, version);
             viewState.SetError(id, version, null);
             RefreshVisibleState();
@@ -1233,6 +1256,8 @@ public partial class MainWindow : Window
             store.Remove(id);
             AvatarStore.DeleteImage(existing.AvatarImage);
             taskBoard.RemoveByAccount(id);
+            mergedPools?.RemoveDeletedAccount(id, existing.Name);
+            SyncCurrentHostPoolHistory();
             recoveryAttempts.Remove(id);
             editId = confirmDelId = -1;
             RenderAccounts();
@@ -1280,7 +1305,8 @@ public partial class MainWindow : Window
         var account = store.FindById(id);
         if (account == null || account.Logged == logged) return;
         store.SetLogged(id, logged.Value);
-        if (editId < 0 && confirmDelId < 0) RenderAccounts();
+        if (editId < 0 && confirmDelId < 0 && string.IsNullOrEmpty(editPoolId)) RenderAccounts();
+        SyncCurrentHostPoolHistory();
     }
 
     private async void ProbeNonAliveSoon()
@@ -1352,8 +1378,10 @@ public partial class MainWindow : Window
         var query = SearchInput.Text.Trim();
         var accounts = store.All();
         var shown = 0;
+        var pooledIds = RenderMergedPoolsInSidebar(query, accounts, ref shown);
         foreach (var account in accounts)
         {
+            if (pooledIds.Contains(account.Id)) continue;
             if (!Matches(account, query)) continue;
             shown++;
             RailAvatars.Children.Add(MakeRailAvatar(account));
@@ -1478,9 +1506,9 @@ public partial class MainWindow : Window
             input.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
             return row;
         }
-        dock.Children.Add(MakeIconBtn("\uE74D", Strings.CdDelete, () => { confirmDelId = account.Id; editId = -1; RenderAccounts(); }));
-        dock.Children.Add(MakeIconBtn("\uE70F", Strings.CdRename, () => { editId = account.Id; confirmDelId = -1; RenderAccounts(); }));
-        dock.Children.Add(MakeIconBtn("\uE713", Strings.CdConfig, () => _ = OpenConfigAsync(account.Id)));
+        Button? btnMore = null;
+        btnMore = MakeIconBtn("\uE712", Strings.CdMoreActions, () => OpenContextMenuAt(btnMore!, MakeAccountContextMenu(account)));
+        dock.Children.Add(btnMore);
         dock.Children.Add(AvatarStore.MakeAvatarTile(40, account.Avatar, account.AvatarImage, palette));
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         info.Children.Add(new TextBlock
@@ -1519,16 +1547,39 @@ public partial class MainWindow : Window
         return row;
     }
 
+    private static void OpenContextMenuAt(FrameworkElement anchor, ContextMenu menu)
+    {
+        menu.PlacementTarget = anchor;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
     private ContextMenu MakeAccountContextMenu(Account account)
     {
         var menu = new ContextMenu();
-        var delete = new MenuItem { Header = string.Format(Strings.ContextDeleteFmt, account.Name) };
-        delete.Click += async (_, _) =>
+        var cfg = new MenuItem { Header = Strings.CdConfig };
+        cfg.Click += (_, _) => _ = OpenConfigAsync(account.Id);
+        menu.Items.Add(cfg);
+
+        var rename = new MenuItem { Header = Strings.CdRename };
+        rename.Click += (_, _) =>
         {
-            var result = MessageBox.Show(
-                string.Format(Strings.ConfirmDeleteFmt, account.Name), Strings.ConfirmDeleteTitle,
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (result == MessageBoxResult.Yes) await DeleteAccountAsync(account.Id);
+            OpenDrawer();
+            editId = account.Id;
+            confirmDelId = -1;
+            RenderAccounts();
+        };
+        menu.Items.Add(rename);
+
+        menu.Items.Add(new Separator());
+
+        var delete = new MenuItem { Header = Strings.CdDelete };
+        delete.Click += (_, _) =>
+        {
+            OpenDrawer();
+            confirmDelId = account.Id;
+            editId = -1;
+            RenderAccounts();
         };
         menu.Items.Add(delete);
         return menu;
