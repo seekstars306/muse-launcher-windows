@@ -41,6 +41,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<long, int> recoveryAttempts = new();
     private readonly string profilesRoot;
     private readonly string avatarDirectory;
+    private readonly string appDataDir;
+    private readonly PluginManager pluginManager;
     private readonly string startUrl;
     private readonly DispatcherTimer toastTimer;
     private readonly DispatcherTimer idleSuspendTimer;
@@ -76,7 +78,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         var appDir = dataDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MuseLauncher");
+        appDataDir = appDir;
         avatarDirectory = Path.Combine(appDir, "Avatars");
+        pluginManager = new PluginManager(appDir);
         store = new AccountsStore(new FileKeyValueStore(Path.Combine(appDir, "accounts.json")),
             id => Directory.Exists(ProfilePath(id)));
         Strings.SetLanguage(store.GetLanguage());
@@ -87,6 +91,7 @@ public partial class MainWindow : Window
         ApplyLanguage();
         ApplyThemeVisuals();
         UpdateGlobalSettingsBadge();
+        RefreshPluginsBadge();
         RenderTaskBoard();
         VersionBadgeText.Text = "v" + UpdateService.CurrentVersion;
 
@@ -210,6 +215,7 @@ public partial class MainWindow : Window
         SidebarEdgeTrigger.ToolTip = Strings.CdShowSidebar;
         BtnRailExpand.ToolTip = Strings.CdExpand;
         BtnRailTasks.ToolTip = Strings.CdOpenTaskBoard;
+        BtnRailPlugins.ToolTip = Strings.IsChinese ? "扩展插件市场" : "Plugin Market";
         BtnRailTheme.ToolTip = Strings.CdToggleTheme;
         BtnFullscreen.ToolTip = Strings.CdFullscreen;
         BtnRailAdd.ToolTip = Strings.CdAdd;
@@ -222,6 +228,10 @@ public partial class MainWindow : Window
 
         BtnAddAccount.ToolTip = Strings.AddAccountSub;
         AddCardTitle.Text = Strings.AddAccount;
+        BtnPlugins.ToolTip = Strings.IsChinese
+            ? "浏览官方在线插件市场、导入本地 .zip 并管理已安装插件"
+            : "Browse the Official Plugin Market, import local .zip packages, and manage installed plugins";
+        PluginsLabel.Text = Strings.IsChinese ? "扩展插件" : "Plugins";
         BtnGlobalSettings.ToolTip = Strings.CdGlobalSettingsTooltip;
         GlobalSettingsLabel.Text = Strings.GsTitle;
         DrawerFootnoteText.Text = Strings.DrawerFootnoteShort;
@@ -279,6 +289,7 @@ public partial class MainWindow : Window
         IconDrawerTheme.Text = isDarkTheme ? "\uE706" : "\uE708";
         IconRailExpand.Foreground = palette.SecondaryText;
         IconRailTasks.Foreground = palette.SecondaryText;
+        IconRailPlugins.Foreground = palette.SecondaryText;
         IconRailTheme.Foreground = palette.SecondaryText;
         IconFullscreen.Foreground = palette.SecondaryText;
         IconRailAdd.Foreground = palette.Accent;
@@ -307,6 +318,9 @@ public partial class MainWindow : Window
 
         BtnEmptyImport.Background = palette.ButtonBg;
         BtnEmptyImport.Foreground = palette.Foreground;
+        BtnPlugins.Background = palette.CardBg;
+        BtnPlugins.Foreground = palette.Foreground;
+        PluginsCountBadge.Foreground = palette.Accent;
         BtnGlobalSettings.Background = palette.CardBg;
         BtnGlobalSettings.Foreground = palette.Foreground;
         GlobalSettingsBadge.Foreground = palette.Accent;
@@ -662,6 +676,33 @@ public partial class MainWindow : Window
         return autoApproveLevel;
     }
 
+    private void RefreshPluginsBadge()
+    {
+        var count = pluginManager.ListInstalled().Count;
+        PluginsCountBadge.Text = count.ToString();
+        PluginsCountBadge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnOpenPluginsClick(object sender, RoutedEventArgs e)
+    {
+        if (closing) return;
+        var dlg = new PluginsWindow(pluginManager, appDataDir, isDarkTheme, LaunchInstalledPlugin)
+        {
+            Owner = this,
+        };
+        dlg.ShowDialog();
+        RefreshPluginsBadge();
+    }
+
+    private void LaunchInstalledPlugin(InstalledPlugin plugin)
+    {
+        var hostWin = new PluginHostWindow(plugin, pluginManager, appDataDir)
+        {
+            Owner = this,
+        };
+        hostWin.Show();
+    }
+
     private void OnOpenGlobalSettingsClick(object sender, RoutedEventArgs e)
     {
         if (closing) return;
@@ -742,6 +783,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            _ = Task.Run(UpdateService.CleanupOldUpdateArtifacts);
             await Task.Delay(TimeSpan.FromSeconds(3), lifetime.Token);
             if (closing) return;
             var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -810,6 +852,10 @@ public partial class MainWindow : Window
             release, UpdateService.CurrentVersion, GetActiveAccountProxy(), store.GetDownloadDirectory(), palette)
         { Owner = this };
         dialog.ShowDialog();
+        if (dialog.UpgradeLaunched)
+        {
+            Close();
+        }
     }
 
     // ---------- 后台闲置挂起省内存 ----------

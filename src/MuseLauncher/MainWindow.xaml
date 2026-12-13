@@ -136,6 +136,10 @@
                     </Grid>
 
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,8">
+                        <Button x:Name="BtnRailPlugins" Style="{StaticResource IconButton}"
+                                ToolTip="扩展插件市场" Click="OnOpenPluginsClick">
+                            <TextBlock x:Name="IconRailPlugins" Text="&#xEA86;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#AEB4BD"/>
+                        </Button>
                         <Button x:Name="BtnRailTheme" Style="{StaticResource IconButton}"
                                 ToolTip="切换日间 / 夜间模式" Click="OnToggleThemeClick">
                             <TextBlock x:Name="IconRailTheme" Text="&#xE706;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#AEB4BD"/>
@@ -206,6 +210,21 @@
                                     <TextBlock x:Name="AddCardSub" Visibility="Collapsed"/>
                                 </StackPanel>
                             </Border>
+
+                            <!-- 扩展插件市场入口 -->
+                            <Button x:Name="BtnPlugins" Template="{StaticResource PillTemplate}"
+                                    Background="#151A22" Foreground="#E9EBEE" Padding="10,8" Margin="0,0,0,7"
+                                    Cursor="Hand" Click="OnOpenPluginsClick"
+                                    ToolTip="浏览与管理扩展插件（支持 PC / 手机双端标记与缩略图预览）">
+                                <DockPanel LastChildFill="False" Width="226">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="&#xEA86;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="PluginsLabel" Text="扩展插件" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="PluginsCountBadge" DockPanel.Dock="Right" FontSize="10.5" Foreground="#3D7FFF"
+                                               FontWeight="Bold" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </DockPanel>
+                            </Button>
 
                             <!-- 全局设置统一入口（收纳外观主题、自动审批分级、主任务面板、下载目录、凭证迁移与在线更新） -->
                             <Button x:Name="BtnGlobalSettings" Template="{StaticResource PillTemplate}"
