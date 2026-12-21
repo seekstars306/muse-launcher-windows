@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/Release-v1.3.0-blue" alt="Release v1.3.0"></a>
+  <a href="https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.4.0"><img src="https://img.shields.io/badge/Release-v1.4.0-blue" alt="Release v1.4.0"></a>
   <img src="https://img.shields.io/badge/Windows-x64%20WPF%20%2B%20WebView2-0078D6" alt="Windows WPF + WebView2">
   <img src="https://img.shields.io/badge/.NET-8.0%20Self--Contained-512BD4" alt=".NET 8">
   <img src="https://img.shields.io/badge/Language-%E4%B8%AD%E6%96%87%20%7C%20English-purple" alt="Bilingual">
@@ -18,11 +18,11 @@
 
 安卓版 [muse-launcher](https://github.com/seekstars306/muse-launcher) 的 Windows 版，基于 WPF + Microsoft Edge WebView2，直接加载 muse.ai 网页版。每个账号使用独立的用户数据目录，Cookie 和网页存储不共用。
 
-> **v1.3.0**：[下载正式版](https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.3.0)。重磅新增**合并会话（联合工作组）**：将多个账号合为一个统一入口，支持**周额最优先自动无感切号**（绝不偷偷扣余额，全员周额用尽才弹窗确认是否消耗余额）、**跨号图文与 250MB 视频无缝续聊**（双缓冲切换 + 原生风格上下文缝合 + 临时媒体自动清理）、**统一原生对话列表**（支持新旁聊/已有旁聊直接打开，成员变更导致的失效会话可见并可一键恢复）、**工作组全配置与普通账号齐平**，并优化侧栏 `⋯` 菜单防截断及极简顶栏（共享区默认隐藏、可在全局设置按需开启）。**⚠️ 提示：合并会话功能经初步测试，使用过程中如遇任何问题，欢迎提交 Issue 反馈。**
+> **v1.4.0**：[下载正式版](https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.4.0)。新增**跨端扩展插件市场与 WebView2 沙箱宿主**（主程序零内置游戏，支持接入官方 [muse-launcher-plugins](https://github.com/seekstars306/muse-launcher-plugins) 在线商店与本地 `.zip` 导入，16:9 封面预览 + `PC / 手机` 平台标记与筛选）以及**应用内轻量升级包热更新**（支持 `-patch.zip` SHA-256 校验、自动替换重启与失败回滚）；完整包含 v1.3.0 **合并会话（联合工作组）** 全部能力（周额最优先自动无感切号、跨号图文与 250MB 视频无缝续聊、统一原生对话列表与极简顶栏）。
 
 ### 下载与运行
 
-- [运行包：MuseLauncher-win-x64-v1.3.0.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.3.0/MuseLauncher-win-x64-v1.3.0.zip)（首次安装使用完整包；后续版本支持应用内**轻量升级包**一键原地升级，无需重新下载完整包）
+- [完整运行包：MuseLauncher-win-x64-v1.4.0.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.4.0/MuseLauncher-win-x64-v1.4.0.zip)（首次安装使用完整包；后续版本支持应用内**轻量升级包** `MuseLauncher-win-x64-v1.4.0-patch.zip` 一键原地升级，无需重新下载完整包）
 - 升级前退出旧版（应用内点击「立即升级」会自动下载校验升级包、关闭旧进程、替换文件并重启；失败时自动回滚）。如需手动备份，数据位于 `%APPDATA%\MuseLauncher` 和 `%LOCALAPPDATA%\MuseLauncher`。
 - 解压 Windows x64 自包含包，运行 `MuseLauncher.exe`；不需要单独安装 .NET，仍需要 Microsoft [WebView2 Evergreen Runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703)。
 - 添加账号后在 muse.ai 页面登录。服务端可能使会话失效，本程序不保证账号永不掉登录。
@@ -78,7 +78,7 @@ dotnet restore MuseLauncher.sln
 dotnet test tests/MuseLauncher.Core.Tests -c Release
 dotnet build MuseLauncher.sln -c Release
 dotnet publish src/MuseLauncher -c Release -r win-x64 --self-contained true -o publish/release-win-x64
-python3 scripts/pack_patch.py publish/release-win-x64 1.2.1 publish/MuseLauncher-win-x64-v1.2.1-patch.zip
+python3 scripts/pack_patch.py publish/release-win-x64 1.4.0 publish/MuseLauncher-win-x64-v1.4.0-patch.zip
 ```
 
 ### 隐私和限制
@@ -93,16 +93,18 @@ python3 scripts/pack_patch.py publish/release-win-x64 1.2.1 publish/MuseLauncher
 
 Windows desktop edition of [muse-launcher](https://github.com/seekstars306/muse-launcher), built with **WPF + Microsoft Edge WebView2** for `muse.ai`. Each account runs in its own isolated user data directory with separate cookies, storage, and optional per-account proxy.
 
-> **v1.3.0**: [Download Release](https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.3.0). Introduces **Merged Sessions (Workgroup)**: merge multiple isolated accounts into one unified entry with **weekly-quota-first silent auto-handoff** (never silently spends paid balance while any member has weekly quota; prompts once only when all weekly quotas are exhausted), **cross-account image & 250 MB video continuation** with native-style context stitching and ephemeral media cleanup, **unified native conversation list** (accessible in both new and existing side chats, with visible unavailable badges and one-click recovery after member changes), full config parity, minimal top bar, and anti-truncation sidebar overflow menus. **Note: Merged Sessions has undergone preliminary testing — please report any issues via GitHub Issues.**
+> **v1.4.0**: [Download Release](https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.4.0). Adds the **Cross-Platform Plugin Market & WebView2 Sandbox Host** (zero bundled games; online catalog via [muse-launcher-plugins](https://github.com/seekstars306/muse-launcher-plugins) + local `.zip` import, 16:9 covers, PC/Mobile compatibility badges & filters) and **In-App Lightweight Patch Upgrades** (`-patch.zip` with SHA-256 verification and automatic rollback), building on v1.3.0 **Merged Sessions (Workgroup)** (weekly-quota-first silent auto-handoff, cross-account image & 250 MB video continuation, and unified native conversation list).
 
 ### Download & Run
 
-- [Package: MuseLauncher-win-x64-v1.3.0.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.3.0/MuseLauncher-win-x64-v1.3.0.zip) (full package for first-time install; subsequent upgrades use lightweight **in-app patch packages** with SHA-256 verification and automatic rollback, no need to re-download the full zip)
+- [Full Package: MuseLauncher-win-x64-v1.4.0.zip](https://github.com/seekstars306/muse-launcher-windows/releases/download/v1.4.0/MuseLauncher-win-x64-v1.4.0.zip) (full package for first-time install; subsequent upgrades use lightweight **in-app patch packages** `MuseLauncher-win-x64-v1.4.0-patch.zip` with SHA-256 verification and automatic rollback, no need to re-download the full zip)
 - In-app **Upgrade Now** automatically downloads the patch package, verifies checksums, replaces files after exit, and relaunches. User data lives separately under `%APPDATA%\MuseLauncher` and `%LOCALAPPDATA%\MuseLauncher`.
 - Extract the self-contained Windows x64 zip and run `MuseLauncher.exe` (no separate .NET install needed; requires Microsoft [WebView2 Evergreen Runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703)).
 
 ### Key Features
 
+- **Plugin Market & WebView2 Sandbox (v1.4.0)**: On-demand plugin catalog powered by [muse-launcher-plugins](https://github.com/seekstars306/muse-launcher-plugins) + local `.zip` import, 2-column 16:9 cover storefront with PC/Mobile badges & filters, isolated virtual-host WebView2 sandbox, and Bridge v1 storage.
+- **In-App Patch Updater (v1.4.0)**: One-click in-app upgrade via lightweight `-patch.zip` packages with SHA-256 manifest verification and automatic rollback on failure.
 - **Merged Sessions / Workgroup (v1.3.0 · Preliminarily Tested)**: Combine ≥2 accounts into one unified workspace with weekly-first silent auto-switching, balance-protection confirmation dialog, cross-account image/video continuation, unified native chat list with unavailable-thread badges & recovery, and full per-group configuration (avatar, name, proxy, tags, shortcuts).
 - **Isolated Multi-Account Profiles**: Each account has an independent WebView2 user data folder (`Profiles\acct_N`), drag-to-reorder sidebar, search by name/tag, custom image avatars (PNG/JPG/BMP/GIF), and per-account desktop shortcuts.
 - **Multi-Language Support (v1.2.1)**: Switch **System / 简体中文 / English** live in **Global Settings**; newly created/rebuilt WebView2 sessions also follow the selected browser locale (`zh-CN` / `en-US`).
@@ -122,7 +124,7 @@ dotnet restore MuseLauncher.sln
 dotnet test tests/MuseLauncher.Core.Tests -c Release
 dotnet build MuseLauncher.sln -c Release
 dotnet publish src/MuseLauncher -c Release -r win-x64 --self-contained true -o publish/release-win-x64
-python3 scripts/pack_patch.py publish/release-win-x64 1.2.1 publish/MuseLauncher-win-x64-v1.2.1-patch.zip
+python3 scripts/pack_patch.py publish/release-win-x64 1.4.0 publish/MuseLauncher-win-x64-v1.4.0-patch.zip
 ```
 
 ### Privacy & Disclaimer
@@ -135,4 +137,6 @@ python3 scripts/pack_patch.py publish/release-win-x64 1.2.1 publish/MuseLauncher
 ## 🔗 Links / 相关链接
 
 - [Muse Launcher for Android](https://github.com/seekstars306/muse-launcher) — Android WebView Multi-Profile launcher / 安卓版
+- [Muse Launcher for iOS](https://github.com/seekstars306/muse-launcher-ios) — Native iOS 17+ / iPadOS SwiftUI + WKWebView launcher / iOS 原生版
+- [Muse Launcher Plugins Registry](https://github.com/seekstars306/muse-launcher-plugins) — Official audited plugin catalog / 官方扩展插件市场索引
 - [LINUX DO](https://linux.do/) — Community & feedback / 交流与反馈社区
