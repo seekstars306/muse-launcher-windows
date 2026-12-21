@@ -2,6 +2,9 @@
 
 <p align="center">
   <a href="#简体中文">简体中文</a> · <a href="#english">English</a>
+  <br>
+  <strong>多端版本 / Platforms:</strong>
+  <a href="https://github.com/seekstars306/muse-launcher">Android 版</a> · Windows（当前） · <a href="https://github.com/seekstars306/muse-launcher-ios">iOS 原生版</a> · <a href="https://github.com/seekstars306/muse-launcher-plugins">插件市场</a>
 </p>
 
 <p align="center">
@@ -17,6 +20,8 @@
 ## 简体中文
 
 安卓版 [muse-launcher](https://github.com/seekstars306/muse-launcher) 的 Windows 版，基于 WPF + Microsoft Edge WebView2，直接加载 muse.ai 网页版。每个账号使用独立的用户数据目录，Cookie 和网页存储不共用。
+
+> 📱 **其他平台**：[Android 版](https://github.com/seekstars306/muse-launcher) · [iOS 原生版（iPhone / iPad）](https://github.com/seekstars306/muse-launcher-ios) · [官方插件市场](https://github.com/seekstars306/muse-launcher-plugins)
 
 > **v1.4.0**：[下载正式版](https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.4.0)。新增**跨端扩展插件市场与 WebView2 沙箱宿主**（主程序零内置游戏，支持接入官方 [muse-launcher-plugins](https://github.com/seekstars306/muse-launcher-plugins) 在线商店与本地 `.zip` 导入，16:9 封面预览 + `PC / 手机` 平台标记与筛选）以及**应用内轻量升级包热更新**（支持 `-patch.zip` SHA-256 校验、自动替换重启与失败回滚）；完整包含 v1.3.0 **合并会话（联合工作组）** 全部能力（周额最优先自动无感切号、跨号图文与 250MB 视频无缝续聊、统一原生对话列表与极简顶栏）。
 
@@ -92,6 +97,8 @@ python3 scripts/pack_patch.py publish/release-win-x64 1.4.0 publish/MuseLauncher
 ## English
 
 Windows desktop edition of [muse-launcher](https://github.com/seekstars306/muse-launcher), built with **WPF + Microsoft Edge WebView2** for `muse.ai`. Each account runs in its own isolated user data directory with separate cookies, storage, and optional per-account proxy.
+
+> 📱 **Other Platforms**: [Android Edition](https://github.com/seekstars306/muse-launcher) · [iOS Native Edition (iPhone / iPad)](https://github.com/seekstars306/muse-launcher-ios) · [Official Plugins Registry](https://github.com/seekstars306/muse-launcher-plugins)
 
 > **v1.4.0**: [Download Release](https://github.com/seekstars306/muse-launcher-windows/releases/tag/v1.4.0). Adds the **Cross-Platform Plugin Market & WebView2 Sandbox Host** (zero bundled games; online catalog via [muse-launcher-plugins](https://github.com/seekstars306/muse-launcher-plugins) + local `.zip` import, 16:9 covers, PC/Mobile compatibility badges & filters) and **In-App Lightweight Patch Upgrades** (`-patch.zip` with SHA-256 verification and automatic rollback), building on v1.3.0 **Merged Sessions (Workgroup)** (weekly-quota-first silent auto-handoff, cross-account image & 250 MB video continuation, and unified native conversation list).
 
