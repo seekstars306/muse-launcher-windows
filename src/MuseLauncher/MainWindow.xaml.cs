@@ -699,7 +699,7 @@ public partial class MainWindow : Window
 
     private void LaunchInstalledPlugin(InstalledPlugin plugin)
     {
-        var hostWin = new PluginHostWindow(plugin, pluginManager, appDataDir)
+        var hostWin = new PluginHostWindow(plugin, pluginManager, appDataDir, BuildTextChannelBridge(plugin))
         {
             Owner = this,
         };
@@ -989,6 +989,7 @@ public partial class MainWindow : Window
             host.CurrentUrlChanged += OnCurrentUrlChanged;
             host.TaskEventReceived += OnTaskEventReceived;
             host.PoolEventReceived += OnHostPoolEvent;
+            host.FuelEventReceived += OnTextChannelFuelEvent;
             host.DownloadCompleted += OnAccountDownloadCompleted;
             host.SharedFeedCompleted += OnAccountSharedFeedCompleted;
             return host;
@@ -1083,6 +1084,7 @@ public partial class MainWindow : Window
         }
         _ = ProbeAliveAsync(host);
         OnHostPoolNavigationCompleted(host, success);
+        HandleTextChannelNavigationCompleted(host, host.CurrentUrl);
     }
 
     private async void OnRendererFailed(AccountWebHost host)
@@ -1145,6 +1147,7 @@ public partial class MainWindow : Window
         _ = HideSplashAfterDelayAsync(id, version, SplashTimeoutMs);
         try
         {
+            await ReleaseTextChannelHostForUiAsync(id);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(transition.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(45));
             var host = await sessions.ActivateAsync(id,
@@ -1348,6 +1351,7 @@ public partial class MainWindow : Window
         toastTimer.Stop();
         ToastPopup.IsOpen = false;
         RefreshVisibleState();
+        try { await DisposeAllTextChannelHostsAsync(); } catch { }
         try { await sessions.CloseAsync(); }
         catch (Exception ex)
         {

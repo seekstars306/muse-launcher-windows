@@ -15,7 +15,7 @@ public sealed class PluginManifest
     private static readonly Regex IdPattern = new("^[a-z0-9][a-z0-9-]{1,31}$", RegexOptions.Compiled);
     private static readonly HashSet<string> KnownPermissions = new(StringComparer.OrdinalIgnoreCase)
     {
-        "muse.fuel", "storage", "tts", "stt"
+        "muse.fuel", "muse.fuel.multi", "storage", "tts", "stt"
     };
 
     public string Id { get; }
@@ -551,7 +551,9 @@ public sealed class PluginManager
         Dictionary<string, string> initialStorage,
         string fuelMode,
         string accountName,
-        bool accountLoggedIn)
+        bool accountLoggedIn,
+        bool textChannelSupported = false,
+        string textChannelAccountsJson = "[]")
     {
         var storageJson = JsonSerializer.Serialize(initialStorage);
         var ctxJson = JsonSerializer.Serialize(new
@@ -562,15 +564,19 @@ public sealed class PluginManager
             platform = "desktop"
         });
         var allowFuel = manifest.HasPermission("muse.fuel") ? "true" : "false";
+        var allowMulti = (manifest.HasPermission("muse.fuel.multi") && textChannelSupported) ? "true" : "false";
         var allowStorage = manifest.HasPermission("storage") ? "true" : "false";
+        var safeAccountsJson = string.IsNullOrWhiteSpace(textChannelAccountsJson) ? "[]" : textChannelAccountsJson;
 
         return $$"""
         (function(){
           'use strict';
           var _storage = {{storageJson}};
           var _ctx = {{ctxJson}};
+          var _tcAccounts = {{safeAccountsJson}};
           var _listeners = {};
           var _pending = {};
+          var _pendingWarm = {};
           var _seq = 1;
 
           function post(action, payload) {
@@ -586,6 +592,12 @@ public sealed class PluginManager
             if (ev.type === 'contextChanged' && ev.context) {
               _ctx = ev.context;
               (_listeners['contextChanged'] || []).forEach(function(fn){ try{ fn(_ctx); }catch(e){} });
+            } else if (ev.type === 'textChannelAccountsChanged' && Array.isArray(ev.accounts)) {
+              _tcAccounts = ev.accounts;
+            } else if (ev.type === 'tcWarmUpDone' && _pendingWarm[ev.reqId]) {
+              var w = _pendingWarm[ev.reqId];
+              delete _pendingWarm[ev.reqId];
+              w.resolve({ ok: !!ev.ok, count: Number(ev.count) || 0 });
             } else if (ev.type === 'fuelChunk' && _pending[ev.reqId]) {
               var h = _pending[ev.reqId];
               if (h.onChunk) try { h.onChunk(ev.text || ''); } catch (e) {}
@@ -609,7 +621,12 @@ public sealed class PluginManager
               if (!eventName || typeof fn !== 'function') return;
               if (!_listeners[eventName]) _listeners[eventName] = [];
               _listeners[eventName].push(fn);
-            }
+            },
+            off: function(eventName, fn) {
+              var list = _listeners[eventName]; if (!list) return;
+              _listeners[eventName] = list.filter(function(x){ return x !== fn; });
+            },
+            peekMuseChat: function() { post('fuel.peek', {}); }
           };
 
           if ({{allowStorage}}) {
@@ -622,18 +639,87 @@ public sealed class PluginManager
             };
           }
 
+          if ({{allowMulti}}) {
+            host.textChannel = {
+              isSupported: function() { return true; },
+              listAccounts: function() { return Array.isArray(_tcAccounts) ? _tcAccounts.slice() : []; },
+              warmUp: function(accountIds) {
+                var list = Array.isArray(accountIds) ? accountIds.map(Number).filter(function(x){ return x > 0; }) : [];
+                var wId = 'warm_' + (_seq++) + '_' + Date.now();
+                return new Promise(function(resolve) {
+                  _pendingWarm[wId] = { resolve: resolve };
+                  post('tc.warmUp', { reqId: wId, accountIds: list });
+                });
+              },
+              send: function(accountId, prompt, opts) {
+                opts = opts || {};
+                var accId = Number(accountId);
+                if (!(accId > 0)) return Promise.reject(new Error('Invalid accountId'));
+                var reqId = 'tc_' + accId + '_' + (_seq++) + '_' + Date.now();
+                var prom = new Promise(function(resolve, reject) {
+                  _pending[reqId] = { resolve: resolve, reject: reject, onChunk: opts.onChunk || null, accountId: accId };
+                  post('tc.send', {
+                    reqId: reqId,
+                    accountId: accId,
+                    prompt: String(prompt || ''),
+                    newChat: !!opts.newChat,
+                    stopMarker: String(opts.stopMarker || '')
+                  });
+                });
+                prom.requestId = reqId;
+                return prom;
+              },
+              cancel: function(requestId) {
+                if (requestId) post('tc.cancel', { reqId: String(requestId) });
+                var p = requestId ? _pending[requestId] : null;
+                if (p) {
+                  delete _pending[requestId];
+                  var err = new Error('Cancelled'); err.code = 'CANCELLED'; p.reject(err);
+                }
+              },
+              cancelAccount: function(accountId) {
+                var accId = Number(accountId);
+                if (accId > 0) post('tc.cancelAccount', { accountId: accId });
+                Object.keys(_pending).forEach(function(k) {
+                  var p = _pending[k];
+                  if (p && p.accountId === accId) {
+                    delete _pending[k];
+                    var err = new Error('Cancelled'); err.code = 'CANCELLED'; p.reject(err);
+                  }
+                });
+              },
+              release: function() { post('tc.release', {}); },
+              peek: function(accountId) {
+                var accId = Number(accountId);
+                if (accId > 0) post('tc.peek', { accountId: accId });
+              }
+            };
+          }
+
           if ({{allowFuel}}) {
             host.sendTurn = function(prompt, opts) {
               opts = opts || {};
-              var reqId = 'req_' + (_seq++);
-              return new Promise(function(resolve, reject) {
-                _pending[reqId] = { resolve: resolve, reject: reject, onChunk: opts.onChunk };
+              if (opts.accountId && Number(opts.accountId) > 0 && host.textChannel && host.textChannel.isSupported()) {
+                return host.textChannel.send(Number(opts.accountId), prompt, opts);
+              }
+              var reqId = 'req_' + (_seq++) + '_' + Date.now();
+              var prom = new Promise(function(resolve, reject) {
+                _pending[reqId] = { resolve: resolve, reject: reject, onChunk: opts.onChunk || null, accountId: -1 };
                 post('fuel.sendTurn', {
                   reqId: reqId,
                   prompt: String(prompt || ''),
                   newChat: !!opts.newChat,
-                  stopMarker: opts.stopMarker || ''
+                  stopMarker: String(opts.stopMarker || '')
                 });
+              });
+              prom.requestId = reqId;
+              return prom;
+            };
+            host.cancelTurn = function() {
+              post('fuel.cancel', {});
+              Object.keys(_pending).forEach(function(k) {
+                var p = _pending[k]; delete _pending[k];
+                var err = new Error('Cancelled'); err.code = 'CANCELLED'; p.reject(err);
               });
             };
           }
@@ -642,6 +728,7 @@ public sealed class PluginManager
           host.tts = { isAvailable: function() { return false; }, speak: function(){}, stop: function(){} };
 
           window.MusePluginHost = host;
+          try { window.dispatchEvent(new CustomEvent('muse-plugin-host-ready', { detail: _ctx })); } catch (e) {}
         })();
         """;
     }

@@ -1,0 +1,149 @@
+name: Windows Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Test, Publish & Package win-x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run Core Tests
+        run: dotnet test tests/MuseLauncher.Core.Tests -c Release
+
+      - name: Build Windows Smoke Project
+        run: dotnet build tests/MuseLauncher.WindowsSmoke -c Release
+
+      - name: Publish & Package ZIPs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          [xml]$csproj = Get-Content "src/MuseLauncher/MuseLauncher.csproj" -Encoding UTF8
+          $version = ($csproj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
+          if (-not $version) { throw "Cannot read Version from MuseLauncher.csproj" }
+
+          New-Item -ItemType Directory -Path "publish" -Force | Out-Null
+          $outDir = "publish/MuseLauncher-win-x64-v$version"
+          $fullZip = "publish/MuseLauncher-win-x64-v$version.zip"
+          $patchZip = "publish/MuseLauncher-win-x64-v$version-patch.zip"
+          $patchStage = "publish/.patch-stage-v$version"
+
+          if (Test-Path $outDir) { Remove-Item -LiteralPath $outDir -Recurse -Force }
+          dotnet publish src/MuseLauncher -c Release -r win-x64 --self-contained true -o $outDir
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+
+          if (Test-Path $fullZip) { Remove-Item -LiteralPath $fullZip -Force }
+          if (Test-Path $patchZip) { Remove-Item -LiteralPath $patchZip -Force }
+          Compress-Archive -Path $outDir -DestinationPath $fullZip
+
+          $patchNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+          @(
+              "MuseLauncher.exe",
+              "MuseLauncher.dll",
+              "MuseLauncher.Core.dll",
+              "MuseLauncher.deps.json",
+              "MuseLauncher.runtimeconfig.json",
+              "MuseLauncher.pdb",
+              "MuseLauncher.Core.pdb"
+          ) | ForEach-Object { [void]$patchNames.Add($_) }
+
+          $depsPath = Join-Path $outDir "MuseLauncher.deps.json"
+          if (Test-Path $depsPath) {
+              $deps = Get-Content -LiteralPath $depsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+              foreach ($targetProp in $deps.targets.PSObject.Properties) {
+                  if (-not $targetProp.Value) { continue }
+                  foreach ($pkgProp in $targetProp.Value.PSObject.Properties) {
+                      if ($pkgProp.Name -like "runtimepack.*") { continue }
+                      foreach ($sectionName in @("runtime", "native")) {
+                          $section = $pkgProp.Value.PSObject.Properties[$sectionName]
+                          if ($section -and $section.Value) {
+                              foreach ($assetProp in $section.Value.PSObject.Properties) {
+                                  $leaf = [System.IO.Path]::GetFileName($assetProp.Name.Replace('\', '/'))
+                                  if ($leaf) { [void]$patchNames.Add($leaf) }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          if (Test-Path $patchStage) { Remove-Item -LiteralPath $patchStage -Recurse -Force }
+          New-Item -ItemType Directory -Path $patchStage -Force | Out-Null
+
+          $manifestFiles = New-Object System.Collections.Generic.List[object]
+          foreach ($name in ($patchNames | Sort-Object)) {
+              $src = Join-Path $outDir $name
+              if (-not (Test-Path -LiteralPath $src)) { continue }
+              Copy-Item -LiteralPath $src -Destination (Join-Path $patchStage $name) -Force
+              $item = Get-Item -LiteralPath $src
+              $hash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLowerInvariant()
+              $manifestFiles.Add([ordered]@{
+                  path = $name
+                  sha256 = $hash
+                  size = $item.Length
+              })
+          }
+
+          $manifest = [ordered]@{
+              schemaVersion = 1
+              kind = "patch"
+              version = $version
+              runtimeFramework = "net8.0"
+              entryExecutable = "MuseLauncher.exe"
+              files = $manifestFiles
+          }
+          $manifestJson = $manifest | ConvertTo-Json -Depth 5
+          [System.IO.File]::WriteAllText(
+              (Join-Path $patchStage "update-manifest.json"),
+              $manifestJson,
+              (New-Object System.Text.UTF8Encoding($false))
+          )
+
+          Compress-Archive -Path (Join-Path $patchStage "*") -DestinationPath $patchZip
+          Remove-Item -LiteralPath $patchStage -Recurse -Force -ErrorAction SilentlyContinue
+
+          foreach ($zipPath in @($fullZip, $patchZip)) {
+              $h = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+              $leaf = Split-Path -Leaf $zipPath
+              [System.IO.File]::WriteAllText("$zipPath.sha256", "$h  $leaf`n", (New-Object System.Text.UTF8Encoding($false)))
+          }
+
+          "FULL_ZIP=$fullZip" >> $env:GITHUB_ENV
+          "PATCH_ZIP=$patchZip" >> $env:GITHUB_ENV
+          Get-ChildItem "publish/*.zip*" | Format-Table Name, Length
+
+      - name: Upload Windows Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuseLauncher-win-x64
+          path: |
+            ${{ env.FULL_ZIP }}
+            ${{ env.FULL_ZIP }}.sha256
+            ${{ env.PATCH_ZIP }}
+            ${{ env.PATCH_ZIP }}.sha256
+
+      - name: Create GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.FULL_ZIP }}
+            ${{ env.FULL_ZIP }}.sha256
+            ${{ env.PATCH_ZIP }}
+            ${{ env.PATCH_ZIP }}.sha256
+          generate_release_notes: true

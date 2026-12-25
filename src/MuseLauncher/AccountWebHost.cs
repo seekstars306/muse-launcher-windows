@@ -77,6 +77,7 @@ public sealed class AccountWebHost : IAsyncDisposable
     public event Action<AccountWebHost, string>? CurrentUrlChanged;
     public event Action<AccountWebHost, string>? TaskEventReceived;
     public event Action<AccountWebHost, string>? PoolEventReceived;
+    public event Action<AccountWebHost, string>? FuelEventReceived;
     public event Action<AccountWebHost, string>? DownloadCompleted;
     public event Action<AccountWebHost, bool, string?>? SharedFeedCompleted;
 
@@ -271,6 +272,11 @@ public sealed class AccountWebHost : IAsyncDisposable
             try { raw = e.TryGetWebMessageAsString(); }
             catch { raw = e.WebMessageAsJson; }
             if (string.IsNullOrWhiteSpace(raw)) return;
+            if (raw.Contains("\"__museFuel\"", StringComparison.Ordinal))
+            {
+                FuelEventReceived?.Invoke(this, raw);
+                return;
+            }
             if (raw.Contains("__musePool", StringComparison.Ordinal))
             {
                 PoolEventReceived?.Invoke(this, raw);
@@ -1108,6 +1114,13 @@ public sealed class AccountWebHost : IAsyncDisposable
     }
 
     /// <summary>诊断只输出 localStorage 键和 cookie 名，不记录 cookie 值。</summary>
+    public async Task<string> EvaluateScriptRawAsync(string script)
+    {
+        if (disposing || Control.CoreWebView2 == null) return "";
+        ResumeIfSuspended();
+        return await Control.CoreWebView2.ExecuteScriptAsync(script);
+    }
+
     public Task<string> EvalAuthStateAsync() => Core.ExecuteScriptAsync(
         "(function(){try{return JSON.stringify({storageKeys:Object.keys(localStorage),"
         + "cookieNames:document.cookie.split(';').filter(Boolean).map(x=>x.trim().split('=')[0])})}"
@@ -1129,6 +1142,7 @@ public sealed class AccountWebHost : IAsyncDisposable
         CurrentUrlChanged = null;
         TaskEventReceived = null;
         PoolEventReceived = null;
+        FuelEventReceived = null;
         DownloadCompleted = null;
         SharedFeedCompleted = null;
         pendingSharedFeedFiles = null;
