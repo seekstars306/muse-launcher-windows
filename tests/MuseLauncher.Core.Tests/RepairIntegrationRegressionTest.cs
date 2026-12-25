@@ -52,7 +52,8 @@ public class RepairIntegrationRegressionTest
         draft.Proxy = "http://new:changed@proxy.example:8000";
         File.Delete(directory.FilePath);
         Directory.CreateDirectory(directory.FilePath);
-        Assert.ThrowsAny<IOException>(() => store.Update(draft));
+        var ex = Record.Exception(() => store.Update(draft));
+        Assert.True(ex is IOException or UnauthorizedAccessException, $"Unexpected exception: {ex}");
         Assert.Equal(account.Proxy, store.FindById(account.Id)!.Proxy);
     }
 
